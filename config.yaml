@@ -1,0 +1,12 @@
+market: UK
+niches: [roofers, plumbers, electricians, joiners, landscapers, beauty salons, barbers, restaurants, dentists]
+cities: [Manchester, Salford, Bolton, Wigan, Stockport, Oldham, Preston, Liverpool, Leeds]
+daily_new_leads: 50          # first emails per day once warmed up
+send_mode: draft             # draft | send
+send_window: "08:30-11:30"   # Europe/London
+followup_days: [3, 8]        # business days after first email
+places_monthly_cap: 900      # hard stop under the free tier
+min_tier_to_email: B
+sender_name: "Emmanuel Adekunle"
+sender_business: "Eman Web Dev"
+portfolio_url: "https://emanwebdev.netlify.app"
