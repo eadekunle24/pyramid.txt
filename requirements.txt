@@ -7,4 +7,7 @@ PyYAML>=6.0
 google-api-python-client>=2.120
 google-auth-oauthlib>=1.2
 anthropic>=0.40
+fastapi>=0.110
+uvicorn>=0.29
+argon2-cffi>=23.1
 pytest>=8.0

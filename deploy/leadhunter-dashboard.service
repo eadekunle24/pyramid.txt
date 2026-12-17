@@ -1,0 +1,21 @@
+# sudo cp deploy/leadhunter-dashboard.service /etc/systemd/system/
+# sudo systemctl daemon-reload && sudo systemctl enable --now leadhunter-dashboard
+[Unit]
+Description=LeadHunter dashboard (127.0.0.1 only; reached through tailscale serve)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=ubuntu
+WorkingDirectory=/home/ubuntu/leadhunter
+ExecStart=/home/ubuntu/leadhunter/.venv/bin/python -m leadhunter dashboard --port 8765
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/ubuntu/leadhunter/data
+
+[Install]
+WantedBy=multi-user.target

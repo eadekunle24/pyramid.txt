@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LeadHunter dashboard</title>
+<meta name="claude:search" content="A private outreach dashboard for a freelance web designer. It shows replies waiting, a weekly lead funnel, sending stats and email drafts to approve or skip, plus a searchable leads table with score reasons and a daily LinkedIn connection list. White page with emerald and pale pink blocks, like a small CRM or sales pipeline console.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+ --bg:light-dark(#ffffff,#0c1311);--ink:light-dark(#0f1a16,#e8f2ed);--mute:light-dark(#4d5c56,#a3b5ad);
+ --line:light-dark(#e3e9e6,#24312c);--card:light-dark(#ffffff,#121c19);
+ --em:#00a86b;--em-ink:#00261a;--em-deep:light-dark(#007a4d,#3fd09a);
+ --pink:light-dark(#ffd6e0,#3b2230);--pink-ink:light-dark(#4a1626,#ffd6e0);--pink-line:light-dark(#f4b6c6,#5a3445);
+ --warn:light-dark(#b3261e,#ff8a80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "Schibsted Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+a{color:var(--em-deep)}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--em);outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding-inline:max(16px,4vw)}
+header{background:var(--em);color:var(--em-ink)}
+header .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;min-height:64px;padding-block:8px}
+.brand{font-weight:800;font-size:22px;letter-spacing:-.02em;margin-right:auto}
+nav{display:flex;gap:4px}
+nav a{color:var(--em-ink);text-decoration:none;font-weight:700;padding:10px 14px;border-radius:999px;min-height:44px;display:inline-flex;align-items:center}
+nav a[aria-current=page]{background:var(--em-ink);color:#fff}
+.pill{font-size:13px;font-weight:700;padding:4px 10px;border-radius:999px;background:#fff;color:var(--em-ink)}
+.pill.bad{background:#b3261e;color:#fff}
+.demo{font-size:13px;color:var(--mute);padding-top:10px}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.05;letter-spacing:-.03em;margin:28px 0 6px}
+h2{font-size:22px;line-height:1.2;margin:0 0 12px;letter-spacing:-.01em}
+.lede{color:var(--mute);margin:0 0 20px;max-width:65ch}
+.hero{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:16px}
+@media(max-width:820px){.hero{grid-template-columns:minmax(0,1fr)}}
+.block{border-radius:20px;padding:22px}
+.pinkb{background:var(--pink);color:var(--pink-ink)}
+.emb{background:var(--em);color:var(--em-ink)}
+.reply{background:light-dark(#fff,#2a1823);border:1px solid var(--pink-line);border-radius:14px;padding:14px 16px;margin-top:10px}
+.reply b{font-size:17px}
+.reply p{margin:6px 0 10px;color:var(--ink)}
+.reply .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:14px;color:var(--mute)}
+.empty{opacity:.8;margin:8px 0 0}
+.funnel .tabs{display:flex;gap:6px;margin-bottom:12px}
+.funnel .tabs button{border:2px solid var(--em-ink);background:none;color:var(--em-ink);border-radius:999px;padding:6px 14px;font-weight:700;min-height:40px}
+.funnel .tabs button[aria-pressed=true]{background:var(--em-ink);color:#fff}
+.bar{display:grid;grid-template-columns:7.5em minmax(0,1fr) 3em;gap:10px;align-items:center;margin:7px 0;font-size:15px}
+.bar i{display:block;height:22px;border-radius:6px;background:var(--em-ink);min-width:3px}
+.bar span:last-child{text-align:right;font-weight:800}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0;border-top:3px solid var(--ink);margin:22px 0 6px}
+.kpi{padding:14px 14px 14px 0;border-bottom:1px solid var(--line)}
+.kpi b{display:block;font-size:clamp(30px,4vw,40px);line-height:1.05;letter-spacing:-.02em}
+.kpi span{color:var(--mute);font-size:14px}
+.kpi.alert b{color:var(--warn)}
+.meter{height:6px;background:var(--line);border-radius:3px;margin-top:6px;overflow:hidden}
+.meter i{display:block;height:100%;background:var(--em)}
+section{margin:30px 0}
+.drafts{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr));gap:14px}
+.draft{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:8px}
+.draft .meta{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:13px;color:var(--mute)}
+.tag{font-size:13px;font-weight:700;border-radius:6px;padding:2px 8px;background:var(--line);color:var(--ink)}
+.tag.A{background:var(--em);color:var(--em-ink)}.tag.B{background:var(--pink);color:var(--pink-ink)}
+.tag.agency{background:var(--em-ink);color:#fff}
+.draft h3{margin:2px 0 0;font-size:17px}
+.draft pre{white-space:pre-wrap;font-family:inherit;font-size:15px;line-height:1.5;margin:0;max-height:16em;overflow:auto;background:light-dark(#f6f8f7,#0e1715);border-radius:10px;padding:10px 12px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:auto}
+.btn{border:0;border-radius:999px;padding:10px 18px;min-height:44px;font-weight:700}
+.btn.go{background:var(--em);color:var(--em-ink)}
+.btn.no{background:var(--pink);color:var(--pink-ink)}
+.btn.ghost{background:none;border:2px solid var(--line)}
+.done{font-weight:700}
+.filters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.filters input,.filters select,.panel select{min-height:44px;font-size:16px;border:2px solid var(--line);border-radius:12px;padding:8px 12px;background:var(--card)}
+.filters input{flex:1 1 220px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;font-size:13px;color:var(--mute);font-weight:700;border-bottom:3px solid var(--ink);padding:8px 10px 8px 0}
+td{border-bottom:1px solid var(--line);padding:10px 10px 10px 0;vertical-align:top}
+tbody tr{cursor:pointer}
+tbody tr:hover{background:light-dark(#f3faf6,#13211c)}
+.layout{display:grid;grid-template-columns:minmax(0,1fr);gap:20px}
+.layout.open{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}
+@media(max-width:900px){.layout.open{grid-template-columns:minmax(0,1fr)}.panel{position:fixed;inset:0;z-index:5;overflow:auto;border-radius:0!important}}
+.panel{background:var(--pink);color:var(--pink-ink);border-radius:20px;padding:20px;align-self:start}
+.panel h2{font-size:26px;margin-bottom:4px}
+.panel ul{padding-left:1.1em;margin:6px 0 14px}
+.panel dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;margin:8px 0 14px;font-size:15px}
+.panel dt{color:var(--pink-ink);opacity:.75}
+.panel dd{margin:0;overflow-wrap:anywhere}
+.panel pre{white-space:pre-wrap;font-family:inherit;font-size:14px;line-height:1.45;background:light-dark(#fff,#2a1823);border-radius:10px;padding:10px;margin:6px 0 12px;color:var(--ink)}
+.score{font-size:44px;font-weight:800;line-height:1}
+.statusrow{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0 14px}
+.li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 16px;align-items:center;border-bottom:1px solid var(--line);padding:14px 0}
+.li b{font-size:18px}
+.li .sub{color:var(--mute);font-size:14px}
+.li .why{font-size:15px;margin-top:2px}
+@media(max-width:600px){.li{grid-template-columns:minmax(0,1fr)}}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 12px 10px 18px;border-radius:999px;display:flex;gap:12px;align-items:center;z-index:9;max-width:calc(100% - 32px)}
+.toast button{background:var(--em);color:var(--em-ink);border:0;border-radius:999px;padding:8px 14px;font-weight:700;min-height:40px}
+.err{background:var(--pink);color:var(--pink-ink);border-radius:12px;padding:12px 16px;margin:16px 0}
+[hidden]{display:none!important}
+.scroll{overflow-x:auto}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;color:var(--mute)}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:no-preference){.draft,.reply{transition:opacity .2s}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+ <div class="brand">LeadHunter</div>
+ <nav aria-label="Views"><a href="#today-view">Today</a><a href="#leads">Leads</a><a href="#linkedin">LinkedIn</a></nav>
+ <span class="pill" id="mode">Draft mode</span>
+</div></header>
+
+<main class="wrap">
+ <div class="demo" id="demo" hidden>Sample data: a preview of the design. On the VM this page shows your real pipeline.</div>
+ <div class="err" id="err" hidden></div>
+
+ <div id="v-today-view" hidden>
+  <h1 id="headline">Today</h1>
+  <p class="lede" id="lede"></p>
+  <div class="hero">
+   <div class="block pinkb"><h2 id="rep-h">Replies waiting</h2><div id="replies"></div></div>
+   <div class="block emb funnel">
+    <h2>This week's funnel</h2>
+    <div class="tabs" role="group" aria-label="Audience">
+     <button type="button" id="f-smb" aria-pressed="true">Small businesses</button>
+     <button type="button" id="f-agency" aria-pressed="false">Agencies</button>
+    </div>
+    <div id="funnel"></div>
+   </div>
+  </div>
+  <div class="kpis" id="kpis"></div>
+  <section>
+   <h2 id="drafts-h">Drafts to approve</h2>
+   <p class="lede">Approved first emails go out in the send window; their follow-ups follow on days 3 and 8 unless they reply. Skipped leads are marked Lost.</p>
+   <div class="drafts" id="drafts"></div>
+  </section>
+ </div>
+
+ <div id="v-leads" hidden>
+  <h1>Leads</h1>
+  <div class="filters">
+   <input id="q" type="search" placeholder="Search name, town, trade or email" aria-label="Search leads">
+   <select id="fa" aria-label="Audience"><option value="">Both audiences</option><option value="smb">Small businesses</option><option value="agency">Agencies</option></select>
+   <select id="ft" aria-label="Tier"><option value="">Any tier</option><option>A</option><option>B</option><option>C</option></select>
+   <select id="fs" aria-label="Status"><option value="">Any status</option></select>
+  </div>
+  <div class="layout" id="layout">
+   <div class="scroll"><table class="stack"><thead><tr><th>Business</th><th>Audience</th><th>Town</th><th>Tier</th><th>Score</th><th>Status</th></tr></thead><tbody id="rows"></tbody></table>
+    <p class="lede" id="count"></p></div>
+   <aside class="panel" id="panel" hidden aria-live="polite"></aside>
+  </div>
+ </div>
+
+ <div id="v-linkedin" hidden>
+  <h1>LinkedIn today</h1>
+  <p class="lede">Up to 10 agency founders to connect with by hand. Nothing on LinkedIn is automated. Copy the note, open the search, send the request yourself.</p>
+  <div id="li"></div>
+ </div>
+</main>
+<div class="toast" id="toast" hidden><span id="toast-t"></span><button type="button" id="undo">Undo</button></div>
+
+<script>
+{
+const DEMO = false; // the published preview sets this to true and uses SAMPLE below
+
+const STATUSES = ["Draft","Emailed","Follow-up 1 sent","Follow-up 2 sent","Replied","Call booked","Won","Lost","Opted out"];
+const now = Date.now(), ago = h => new Date(now - h * 3600e3).toISOString();
+const SAMPLE = {
+ summary:{week_sent:34,week_followups:21,week_replies:3,bounce_rate:1.2,bounces:1,sent_7d:82,opt_outs:2,places_used:312,places_cap:900,send_mode:"draft",paused:null,
+  funnel:{smb:[{label:"Found",n:286},{label:"Ltd/LLP",n:97},{label:"Email found",n:71},{label:"Tier A or B",n:44},{label:"Drafted",n:41},{label:"Emailed",n:29},{label:"Replied",n:2}],
+          agency:[{label:"Found",n:58},{label:"Ltd/LLP",n:31},{label:"Email found",n:26},{label:"Tier A or B",n:12},{label:"Drafted",n:11},{label:"Emailed",n:5},{label:"Replied",n:1}]}},
+ replies:[
+  {id:1,lead_id:"p1",lead:"Halliwell Roofing Ltd",audience:"smb",snippet:"Go on then, send it over. We've been meaning to sort the site out for a year. Best time to call is after 4.",received_at:ago(3),gmail_link:"#"},
+  {id:2,lead_id:"p7",lead:"Northern Thread Social",audience:"agency",snippet:"Hi Emmanuel, timing is good, we lost our freelancer last month. Can you send a couple of examples and rough prices for a 5 page build?",received_at:ago(20),gmail_link:"#"}],
+ drafts:[
+  {id:11,lead_id:"p2",lead:"Ashworth & Daughters Plumbing",audience:"smb",tier:"A",score:70,city:"Bolton",to:"info@ashworthplumbing.co.uk",subject:"quick one about the ashworth & daughters site",
+   body:"Hi there,\n\nI was looking at your site on my phone and it isn't set up for mobile screens, so anyone searching for a plumber in Bolton on the go has to pinch and zoom to find your number. With a 4.8 from 112 reviews, your reviews are clearly earning you the work; the site just isn't keeping up.\n\nI'd be happy to make a free concept of a new homepage so you can see the difference. Want me to put one together?\n\nEmmanuel Adekunle\nEman Web Dev\n\nIf you'd rather not hear from me, just reply 'no thanks' and I won't email again.",
+   reasons:["+25 strong reviews (4.8 from 112)","+15 not mobile friendly (no viewport tag)","+15 slow on mobile (performance 31)","+10 site looks unmaintained (copyright 2019)","+5 email on own domain"]},
+  {id:12,lead_id:"p8",lead:"Brightside Digital Marketing",audience:"agency",tier:"A",score:65,city:"Manchester",to:"sam@brightsidedigital.co.uk",subject:"white-label builds for brightside",
+   body:"Hi Sam,\n\nI saw Brightside sells SEO and PPC alongside websites. If you'd rather not keep a developer on the books, I build sites white-label under your branding, so you keep the client. Fixed prices, about a week for a 5-page site, fast on mobile and handed over so the client can edit it. Happy to do your first homepage at a discount as a trial.\n\nWant me to send over a few recent concepts?\n\nEmmanuel Adekunle\nEman Web Dev\n\nIf you'd rather not hear from me, just reply 'no thanks' and I won't email again.",
+   reasons:["+40 sells web design with no in-house developer","+15 small team (about 6)","+10 sells PPC and SEO (results depend on site quality)"]},
+  {id:13,lead_id:"p3",lead:"Kersal Kitchen",audience:"smb",tier:"B",score:45,city:"Salford",to:"hello@kersalkitchen.co.uk",subject:"quick one about the kersal kitchen site",
+   body:"Hi there,\n\nYour site doesn't have a way to book a table online, so people deciding where to eat tonight may simply pick somewhere they can book in one tap. The footer also still says 2020, which can make a busy place look quieter than it is.\n\nI'd be glad to make a free concept of a new homepage with booking built in. Want me to put one together?\n\nEmmanuel Adekunle\nEman Web Dev\n\nIf you'd rather not hear from me, just reply 'no thanks' and I won't email again.",
+   reasons:["+10 good reviews (4.4 from 27)","+15 slow on mobile (performance 44)","+10 site looks unmaintained (copyright 2020)","+10 template builder (Wix)"]}],
+ leads:[
+  {id:"p2",name:"Ashworth & Daughters Plumbing",audience:"smb",niche:"plumbers",city:"Bolton",tier:"A",score:70,stage:"written",status:"Draft",email:"info@ashworthplumbing.co.uk",website:"http://ashworthplumbing.co.uk",founder:""},
+  {id:"p8",name:"Brightside Digital Marketing",audience:"agency",niche:"marketing agency",city:"Manchester",tier:"A",score:65,stage:"written",status:"Draft",email:"sam@brightsidedigital.co.uk",website:"https://brightsidedigital.co.uk",founder:"Sam Okafor"},
+  {id:"p1",name:"Halliwell Roofing Ltd",audience:"smb",niche:"roofers",city:"Manchester",tier:"A",score:60,stage:"written",status:"Replied",email:"office@halliwellroofing.co.uk",website:"http://halliwellroofing.co.uk",founder:""},
+  {id:"p7",name:"Northern Thread Social",audience:"agency",niche:"social media agency",city:"Leeds",tier:"B",score:55,stage:"written",status:"Replied",email:"hello@northernthread.co.uk",website:"https://northernthread.co.uk",founder:"Priya Shah"},
+  {id:"p3",name:"Kersal Kitchen",audience:"smb",niche:"restaurants",city:"Salford",tier:"B",score:45,stage:"written",status:"Draft",email:"hello@kersalkitchen.co.uk",website:"https://kersalkitchen.wixsite.com/home",founder:""},
+  {id:"p4",name:"Stockport Sparks Electrical",audience:"smb",niche:"electricians",city:"Stockport",tier:"B",score:40,stage:"written",status:"Follow-up 1 sent",email:"jo@stockportsparks.co.uk",website:"http://stockportsparks.co.uk",founder:""},
+  {id:"p5",name:"Pennine Joinery",audience:"smb",niche:"joiners",city:"Oldham",tier:"C",score:25,stage:"tier_c",status:null,email:"info@penninejoinery.co.uk",website:"https://penninejoinery.co.uk",founder:""},
+  {id:"p6",name:"Fade Lab Barbers",audience:"smb",niche:"barbers",city:"Wigan",tier:null,score:null,stage:"call_or_visit",status:null,email:null,website:null,founder:""},
+  {id:"p9",name:"Lune Valley Landscapes",audience:"smb",niche:"landscapers",city:"Preston",tier:"A",score:75,stage:"written",status:"Won",email:"mark@lunevalleylandscapes.co.uk",website:"http://lunevalleylandscapes.co.uk",founder:""}],
+ linkedin:[
+  {founder:"Priya Shah",agency:"Northern Thread Social",city:"Leeds",score:55,reason:"+40 sells web design with no in-house developer",linkedin_search_url:"https://www.linkedin.com/search/results/people/?keywords=Priya%20Shah%20Northern%20Thread%20Social",note:"Hi Priya, I build white-label websites for agencies like Northern Thread Social. Happy to connect."},
+  {founder:"Tom Reilly",agency:"Reilly Creative",city:"Liverpool",score:50,reason:"+25 hiring a web developer",linkedin_search_url:"https://www.linkedin.com/search/results/people/?keywords=Tom%20Reilly%20Reilly%20Creative",note:"Hi Tom, I build white-label websites for agencies like Reilly Creative. Happy to connect."},
+  {founder:"",agency:"Kat Moss Socials",city:"Stockport",score:null,reason:"no company with matching name and location",linkedin_search_url:"https://www.linkedin.com/search/results/people/?keywords=Kat%20Moss%20Socials",note:"Hi, I build white-label websites for agencies like Kat Moss Socials. Happy to connect."}],
+ detail:{
+  p2:{facts:{https:0,viewport:0,copyright_year:2019,builder:"WordPress",perf:31,seo:72,a11y:81,lcp:6.4,summary:"Ashworth & Daughters - Family plumbers in Bolton since 1998. Boilers, bathrooms and emergency call-outs."},company_number:"08123456",company_type:"ltd",date_of_creation:"2012-06-14",phone:"01204 555 014",rating:4.8,review_count:112},
+  p8:{facts:{https:1,viewport:1,builder:"WordPress",perf:58,seo:91,sells_web_design:1,services_json:'["SEO","PPC","social media"]',team_size:6,hiring_dev:0,inhouse_dev:0},company_number:"11234567",company_type:"ltd",date_of_creation:"2018-02-01",phone:"0161 555 0192",directors:[{first:"Sam",last:"Okafor"},{first:"Lee",last:"Grant"}]}
+ }
+};
+
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const when = iso => { if (!iso) return ""; const d = new Date(iso), h = (Date.now() - d) / 3600e3;
+  return h < 1 ? "just now" : h < 24 ? `${Math.round(h)}h ago` : d.toLocaleDateString("en-GB", {day:"numeric", month:"short"}); };
+const audName = a => a === "agency" ? "Agency" : "Small business";
+
+/* ---------- data access: real API, or the sample data in the preview ---------- */
+async function api(path, method = "GET", body) {
+  if (DEMO) return demo(path, method, body);
+  const r = await fetch(path, {method, credentials: "same-origin", headers: {"Content-Type": "application/json"},
+                               body: body ? JSON.stringify(body) : undefined});
+  if (r.status === 401) { location.href = "/login"; throw new Error("login required"); }
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.detail || data.error || `request failed (${r.status})`);
+  return data;
+}
+function demo(path, method, body) {
+  const S = SAMPLE, m = path.match(/\/api\/drafts\/(\d+)\/(\w+)/), l = path.match(/\/api\/leads\/([^/?]+)(\/status)?$/);
+  if (m) { const d = S.drafts.find(x => x.id == m[1]) || S._done?.find(x => x.id == m[1]);
+    if (m[2] === "reset") { S._done = (S._done || []).filter(x => x !== d); if (!S.drafts.includes(d)) S.drafts.push(d); }
+    else { S.drafts = S.drafts.filter(x => x !== d); (S._done = S._done || []).push(d); }
+    return Promise.resolve({ok: true}); }
+  if (l && l[2]) { const x = S.leads.find(y => y.id === l[1]); if (x) x.status = body.status; return Promise.resolve({ok: true}); }
+  if (l) { const x = S.leads.find(y => y.id === l[1]); const det = S.detail[x.id] || {facts: {}};
+    const dr = S.drafts.find(d => d.lead_id === x.id);
+    return Promise.resolve({...x, crm_status: x.status, ...det, reasons: dr ? dr.reasons : [], statuses: STATUSES,
+      messages: dr ? [{step: 1, subject: dr.subject, body: dr.body, status: "draft", approval: "pending"}] : [], replies: []}); }
+  if (path.startsWith("/api/replies/")) { S.replies = S.replies.filter(r => !path.includes(`/${r.id}/`)); return Promise.resolve({ok: true}); }
+  if (path.startsWith("/api/leads")) { const p = new URLSearchParams(path.split("?")[1] || ""), q = (p.get("q") || "").toLowerCase();
+    return Promise.resolve(S.leads.filter(x => (!q || [x.name, x.city, x.niche, x.email].join(" ").toLowerCase().includes(q))
+      && (!p.get("audience") || x.audience === p.get("audience")) && (!p.get("tier") || x.tier === p.get("tier"))
+      && (!p.get("status") || x.status === p.get("status")))); }
+  return Promise.resolve(structuredClone(S[path.replace("/api/", "")]));
+}
+
+function showErr(e) { const el = $("#err"); el.textContent = "Couldn't load: " + e.message; el.hidden = false; }
+
+/* ---------- Today ---------- */
+let summary = null, aud = "smb";
+function drawFunnel() {
+  const rows = summary?.funnel?.[aud] || [], max = Math.max(1, ...rows.map(r => r.n));
+  $("#funnel").innerHTML = rows.map(r => `<div class="bar"><span>${esc(r.label)}</span><i style="width:${(r.n / max * 100).toFixed(1)}%"></i><span>${esc(r.n)}</span></div>`).join("");
+  $("#f-smb").setAttribute("aria-pressed", aud === "smb"); $("#f-agency").setAttribute("aria-pressed", aud === "agency");
+}
+async function loadToday() {
+  try {
+    const [s, reps, drafts] = await Promise.all([api("/api/summary"), api("/api/replies"), api("/api/drafts")]);
+    summary = s;
+    const mode = $("#mode");
+    mode.textContent = s.paused ? "Sending paused" : s.send_mode === "send" ? "Sending on" : "Draft mode";
+    mode.className = "pill" + (s.paused ? " bad" : "");
+    $("#headline").textContent = reps.length ? `${reps.length} ${reps.length === 1 ? "reply" : "replies"} waiting` : "No replies waiting";
+    $("#lede").textContent = `${drafts.length} ${drafts.length === 1 ? "draft" : "drafts"} to approve. ${s.week_sent} first emails and ${s.week_followups} follow-ups sent in the last 7 days.`
+      + (s.paused ? ` Sending is paused: ${s.paused}.` : "");
+    $("#rep-h").textContent = `Replies waiting (${reps.length})`;
+    $("#replies").innerHTML = reps.length ? reps.map(r => `<div class="reply" data-id="${esc(r.id)}"><b>${esc(r.lead)}</b>
+       <p>${esc(r.snippet)}</p><div class="row"><span class="tag ${r.audience === "agency" ? "agency" : ""}">${esc(audName(r.audience))}</span>
+       <span>${esc(when(r.received_at))}</span><a href="${esc(r.gmail_link)}" target="_blank" rel="noopener">Open in Gmail</a>
+       <button type="button" class="btn ghost" data-handled="${esc(r.id)}">Mark handled</button></div></div>`).join("")
+      : `<p class="empty">Nothing yet. Replies show up here within 30 minutes of landing.</p>`;
+    const pct = Math.min(100, s.places_used / s.places_cap * 100);
+    const k = [[s.week_sent, "first emails, 7 days"], [s.week_replies, "replies, 7 days"],
+               [`${s.bounce_rate}%`, `bounce rate (${s.bounces} of ${s.sent_7d})`, s.bounce_rate > 3], [s.opt_outs, "opt-outs, 7 days"]];
+    $("#kpis").innerHTML = k.map(([v, l, bad]) => `<div class="kpi${bad ? " alert" : ""}"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join("")
+      + `<div class="kpi"><b>${esc(s.places_used)}</b><span>of ${esc(s.places_cap)} Places calls this month</span><div class="meter"><i style="width:${pct.toFixed(1)}%"></i></div></div>`;
+    drawFunnel();
+    $("#drafts-h").textContent = `Drafts to approve (${drafts.length})`;
+    $("#drafts").innerHTML = drafts.length ? drafts.map(d => `<article class="draft" data-id="${esc(d.id)}">
+       <div class="meta"><span class="tag ${esc(d.tier)}">Tier ${esc(d.tier)} · ${esc(d.score)}</span><span class="tag ${d.audience === "agency" ? "agency" : ""}">${esc(audName(d.audience))}</span><span>${esc(d.city)}</span></div>
+       <h3>${esc(d.lead)}</h3><div class="meta">To ${esc(d.to)} · Subject: ${esc(d.subject)}</div>
+       <pre>${esc(d.body)}</pre>
+       <div class="actions"><button type="button" class="btn go" data-act="approve" data-id="${esc(d.id)}">Approve</button>
+       <button type="button" class="btn no" data-act="skip" data-id="${esc(d.id)}">Skip</button>
+       <button type="button" class="btn ghost" data-lead="${esc(d.lead_id)}">Why this lead</button></div></article>`).join("")
+      : `<p class="empty">All caught up. New drafts arrive after the 06:00 run.</p>`;
+  } catch (e) { showErr(e); }
+}
+
+let undoTimer = null;
+function toast(text, id) {
+  $("#toast-t").textContent = text; $("#toast").hidden = false; $("#undo").dataset.id = id;
+  clearTimeout(undoTimer); undoTimer = setTimeout(() => { $("#toast").hidden = true; }, 5 * 60e3);
+}
+
+/* ---------- Leads ---------- */
+let openLead = null;
+async function loadLeads() {
+  const p = new URLSearchParams({q: $("#q").value, audience: $("#fa").value, tier: $("#ft").value, status: $("#fs").value});
+  try {
+    const rows = await api("/api/leads?" + p);
+    $("#rows").innerHTML = rows.map(r => `<tr data-lead="${esc(r.id)}" tabindex="0"><td><b>${esc(r.name)}</b><br><span style="color:var(--mute)">${esc(r.niche)}</span></td>
+      <td>${esc(audName(r.audience))}</td><td>${esc(r.city)}</td><td>${r.tier ? `<span class="tag ${esc(r.tier)}">${esc(r.tier)}</span>` : ""}</td>
+      <td>${esc(r.score ?? "")}</td><td>${esc(r.status || r.stage.replace(/_/g, " "))}</td></tr>`).join("");
+    $("#count").textContent = `${rows.length} ${rows.length === 1 ? "lead" : "leads"}${rows.length === 500 ? " (first 500)" : ""}`;
+  } catch (e) { showErr(e); }
+}
+async function showLead(id) {
+  if (location.hash !== "#leads") { location.hash = "#leads"; }
+  openLead = id;
+  const panel = $("#panel");
+  try {
+    const l = await api(`/api/leads/${encodeURIComponent(id)}`);
+    const f = l.facts || {}, services = (() => { try { return JSON.parse(f.services_json || "[]"); } catch { return []; } })();
+    const facts = [["Email", l.email], ["Phone", l.phone], ["Website", l.website], ["Company", l.company_number ? `${l.company_number} (${l.company_type}, since ${l.date_of_creation})` : ""],
+      ["Founder", [l.founder_first_name, l.founder_last_name].filter(Boolean).join(" ") || (l.directors || []).map(d => `${d.first} ${d.last}`).join(", ")],
+      ["Rating", l.rating != null ? `${l.rating} from ${l.review_count} reviews` : ""],
+      ["Mobile speed", f.perf != null ? `${f.perf}/100${f.lcp ? `, ${f.lcp}s to load` : ""}` : ""], ["SEO", f.seo != null ? `${f.seo}/100` : ""],
+      ["Built with", f.builder], ["Copyright", f.copyright_year], ["Services", services.join(", ")], ["Team", f.team_size ? `about ${f.team_size}` : ""],
+      ["Homepage", f.summary]].filter(([, v]) => v !== "" && v != null);
+    panel.innerHTML = `<button type="button" class="btn ghost" id="close" style="float:right">Close</button>
+      <h2>${esc(l.name)}</h2><div>${esc(audName(l.audience))} · ${esc(l.niche)} · ${esc(l.city)}</div>
+      <div class="statusrow"><span class="score">${esc(l.score ?? "–")}</span>${l.tier ? `<span class="tag ${esc(l.tier)}">Tier ${esc(l.tier)}</span>` : ""}
+        <label for="st" style="margin-left:auto">Status</label><select id="st">${["", ...STATUSES].map(s => `<option ${s === (l.crm_status || "") ? "selected" : ""} value="${esc(s)}">${esc(s || "No status")}</option>`).join("")}</select></div>
+      ${l.reasons?.length ? `<b>Why it scored</b><ul>${l.reasons.map(r => `<li>${esc(r)}</li>`).join("")}</ul>` : ""}
+      ${l.match_note ? `<b>Companies House</b><p style="margin:4px 0 12px">${esc(l.match_note)}</p>` : ""}
+      <dl>${facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
+      ${(l.messages || []).map(m => `<b>Email ${esc(m.step)} · ${esc(m.status)}${m.sent_at ? " " + esc(when(m.sent_at)) : ""}</b><pre>${esc(m.subject)}\n\n${esc(m.body)}</pre>`).join("")}
+      ${(l.replies || []).map(r => `<b>${esc(r.kind)} · ${esc(when(r.received_at))}</b><pre>${esc(r.snippet)}</pre>`).join("")}`;
+    panel.hidden = false; $("#layout").classList.add("open");
+    $("#st").addEventListener("change", async e => {
+      if (!e.target.value) return;
+      try { await api(`/api/leads/${encodeURIComponent(id)}/status`, "POST", {status: e.target.value}); loadLeads(); }
+      catch (err) { showErr(err); }
+    });
+    $("#close").addEventListener("click", closeLead);
+  } catch (e) { showErr(e); }
+}
+function closeLead() { openLead = null; $("#panel").hidden = true; $("#layout").classList.remove("open"); }
+
+/* ---------- LinkedIn ---------- */
+async function loadLinkedIn() {
+  try {
+    const rows = await api("/api/linkedin");
+    $("#li").innerHTML = rows.length ? rows.map((r, i) => `<div class="li"><div><b>${esc(r.founder || "Founder unknown")}</b>
+       <div class="sub">${esc(r.agency)} · ${esc(r.city)}${r.score != null ? ` · score ${esc(r.score)}` : ""}</div><div class="why">${esc(r.reason)}</div></div>
+       <div class="actions"><button type="button" class="btn ghost" data-copy="${i}">Copy note</button>
+       <a class="btn go" style="text-decoration:none;display:inline-flex;align-items:center" href="${esc(r.linkedin_search_url)}" target="_blank" rel="noopener">Search on LinkedIn</a></div></div>`).join("")
+      : `<p class="empty">No agencies on today's list yet. It fills after the daily run.</p>`;
+    $("#li").dataset.notes = JSON.stringify(rows.map(r => r.note));
+  } catch (e) { showErr(e); }
+}
+
+/* ---------- routing and events ---------- */
+const VIEWS = ["today-view", "leads", "linkedin"];
+function route() {
+  const v = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "today-view";
+  VIEWS.forEach(x => { $(`#v-${x}`).hidden = x !== v; });
+  document.querySelectorAll("nav a").forEach(a => {
+    if (a.getAttribute("href") === "#" + v) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
+  $("#err").hidden = true;
+  if (v === "today-view") loadToday(); else if (v === "leads") { loadLeads(); if (openLead) showLead(openLead); } else loadLinkedIn();
+}
+
+$("#fs").innerHTML += STATUSES.map(s => `<option>${esc(s)}</option>`).join("");
+$("#f-smb").addEventListener("click", () => { aud = "smb"; drawFunnel(); });
+$("#f-agency").addEventListener("click", () => { aud = "agency"; drawFunnel(); });
+document.addEventListener("click", async e => {
+  const t = e.target.closest("button,tr[data-lead]");
+  if (!t) return;
+  if (t.dataset.act) {
+    const card = t.closest(".draft");
+    try { await api(`/api/drafts/${t.dataset.id}/${t.dataset.act}`, "POST");
+      card.style.opacity = .35; card.querySelector(".actions").innerHTML = `<span class="done">${t.dataset.act === "approve" ? "Approved" : "Skipped"}</span>`;
+      toast(`${t.dataset.act === "approve" ? "Approved" : "Skipped"}: ${card.querySelector("h3").textContent}`, t.dataset.id);
+    } catch (err) { showErr(err); }
+  } else if (t.id === "undo") {
+    try { await api(`/api/drafts/${t.dataset.id}/reset`, "POST"); $("#toast").hidden = true; loadToday(); } catch (err) { showErr(err); }
+  } else if (t.dataset.handled) {
+    try { await api(`/api/replies/${t.dataset.handled}/handled`, "POST"); loadToday(); } catch (err) { showErr(err); }
+  } else if (t.dataset.lead) {
+    showLead(t.dataset.lead);
+  } else if (t.dataset.copy != null) {
+    const note = JSON.parse($("#li").dataset.notes || "[]")[+t.dataset.copy] || "";
+    try { await navigator.clipboard.writeText(note); t.textContent = "Copied"; } catch { t.textContent = "Copy blocked"; }
+    setTimeout(() => { t.textContent = "Copy note"; }, 2000);
+  }
+});
+document.addEventListener("keydown", e => {
+  if (e.key === "Enter" && e.target.matches("tr[data-lead]")) showLead(e.target.dataset.lead);
+  if (e.key === "Escape" && openLead) closeLead();
+});
+let qt = null;
+$("#q").addEventListener("input", () => { clearTimeout(qt); qt = setTimeout(loadLeads, 250); });
+["#fa", "#ft", "#fs"].forEach(s => $(s).addEventListener("change", loadLeads));
+addEventListener("hashchange", route);
+if (DEMO) $("#demo").hidden = false;
+route();
+}
+</script>
+</body>
+</html>

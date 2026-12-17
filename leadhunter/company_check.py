@@ -303,12 +303,12 @@ def run(conn, api_key: str, dry_run: bool = False, ch: CompaniesHouse | None = N
             conn.execute(
                 "UPDATE leads SET legal_status=?, company_number=?, company_name=?, company_type=?,"
                 " date_of_creation=?, match_note=?, founder_first_name=?, founder_last_name=?,"
-                " directors_json=?, stage=? WHERE place_id=?",
+                " directors_json=?, stage=?, drop_reason=? WHERE place_id=?",
                 (m.legal_status, m.company_number, m.company_name, m.company_type, m.date_of_creation,
                  m.note, m.founder_first_name, m.founder_last_name,
                  json.dumps(m.directors) if m.directors else None,
                  "legal_ok" if m.legal_status == "ltd_llp" else unmatched_stage(lead.get("audience", "smb")),
-                 lead["place_id"]),
+                 None if m.legal_status == "ltd_llp" else "not_ltd", lead["place_id"]),
             )
             conn.commit()
     return results

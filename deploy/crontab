@@ -1,0 +1,11 @@
+# LeadHunter cron (SPEC section 6). Install with:  crontab deploy/crontab
+# Times are the VM's local time, so first run:   sudo timedatectl set-timezone Europe/London
+# flock stops a slow run overlapping the next one.
+SHELL=/bin/bash
+LH=/home/ubuntu/leadhunter
+PY=/home/ubuntu/leadhunter/.venv/bin/python
+
+0 6 * * 1-5        cd $LH && flock -n data/daily.lock bash -c '$PY -m leadhunter discover && $PY -m leadhunter qualify' >> data/cron.log 2>&1
+30 8 * * 1-5       cd $LH && flock -n data/send.lock $PY -m leadhunter send >> data/cron.log 2>&1
+*/30 8-18 * * 1-5  cd $LH && flock -n data/replies.lock $PY -m leadhunter replies >> data/cron.log 2>&1
+0 18 * * 1-5       cd $LH && $PY -m leadhunter export >> data/cron.log 2>&1 && $PY -m leadhunter report >> data/cron.log 2>&1

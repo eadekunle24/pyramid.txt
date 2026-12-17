@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LeadHunter login</title>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0c1311);--ink:light-dark(#0f1a16,#e8f2ed);--pink:light-dark(#ffd6e0,#3b2230);--pink-ink:light-dark(#4a1626,#ffd6e0)}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "Schibsted Grotesk",system-ui,sans-serif;display:grid;grid-template-rows:auto 1fr}
+header{background:#00a86b;color:#00261a;font-weight:800;font-size:22px;padding:18px max(16px,4vw)}
+form{align-self:center;justify-self:center;width:min(380px,calc(100% - 32px));background:var(--pink);color:var(--pink-ink);border-radius:20px;padding:24px}
+h1{font-size:32px;line-height:1.05;margin:0 0 16px}
+label{display:block;font-weight:700;margin-bottom:6px}
+input{width:100%;font:inherit;font-size:16px;min-height:44px;border-radius:12px;border:2px solid transparent;padding:8px 12px;margin-bottom:14px}
+button{font:inherit;font-weight:700;min-height:44px;border:0;border-radius:999px;padding:10px 22px;background:#00a86b;color:#00261a;cursor:pointer}
+:focus-visible{outline:3px solid #00a86b;outline-offset:2px}
+p{margin:12px 0 0;min-height:1.5em}
+</style>
+</head>
+<body>
+<header>LeadHunter</header>
+<form id="f">
+ <h1>Sign in</h1>
+ <label for="pw">Password</label>
+ <input id="pw" type="password" autocomplete="current-password" required autofocus>
+ <button type="submit">Sign in</button>
+ <p id="msg" role="alert"></p>
+</form>
+<script>
+{
+const f = document.getElementById("f"), msg = document.getElementById("msg");
+f.addEventListener("submit", async e => {
+  e.preventDefault();
+  msg.textContent = "";
+  const r = await fetch("/login", {method: "POST", headers: {"Content-Type": "application/json"},
+                                   body: JSON.stringify({password: document.getElementById("pw").value})});
+  if (r.ok) { location.href = "/"; return; }
+  msg.textContent = (await r.json().catch(() => ({}))).error || "Sign-in failed.";
+});
+}
+</script>
+</body>
+</html>
