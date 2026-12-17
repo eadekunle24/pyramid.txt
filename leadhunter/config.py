@@ -25,6 +25,9 @@ def load_config(path: Path | None = None) -> dict:
 def load_env() -> None:
     env_path = ROOT / ".env"
     if env_path.exists():
+        if os.name == "nt":  # Windows has no Unix permission bits; the file sits in the user's own folder
+            load_dotenv(env_path)
+            return
         mode = env_path.stat().st_mode & 0o777
         if mode & 0o077:
             log.warning(".env is readable by other users (mode %o). Run: chmod 600 .env", mode)

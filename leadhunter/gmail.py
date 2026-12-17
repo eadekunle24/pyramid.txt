@@ -46,6 +46,11 @@ def plain_body(msg: dict) -> str:
     return walk(msg.get("payload") or {}) or msg.get("snippet", "")
 
 
+# The desktop app looks for this exact text to show its "Reconnect Gmail" button.
+GMAIL_EXPIRED = ("Gmail access has expired or was revoked. Reconnect Gmail "
+                 "(desktop app: Setup > Connect Gmail; VM: python -m leadhunter gmail-auth).")
+
+
 class Gmail:
     """Real Gmail API client for SENDER_EMAIL. OAuth token lives in data/token.json."""
 
@@ -56,9 +61,16 @@ class Gmail:
 
         if not token_path.exists():
             raise SystemExit("No Gmail token. Run: python -m leadhunter gmail-auth (see README).")
+        from google.auth.exceptions import RefreshError
+
         creds = Credentials.from_authorized_user_file(str(token_path), SCOPES)
-        if not creds.valid and creds.expired and creds.refresh_token:
-            creds.refresh(Request())
+        if not creds.valid:
+            if not (creds.expired and creds.refresh_token):
+                raise SystemExit(GMAIL_EXPIRED)
+            try:
+                creds.refresh(Request())
+            except RefreshError:
+                raise SystemExit(GMAIL_EXPIRED) from None
             token_path.write_text(creds.to_json())
             token_path.chmod(0o600)
         self.svc = build("gmail", "v1", credentials=creds, cache_discovery=False)

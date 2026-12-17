@@ -15,7 +15,7 @@ from pathlib import Path
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, FileResponse, JSONResponse, RedirectResponse
 
 from leadhunter import db, report, replies
 from leadhunter.config import DB_PATH, ROOT
@@ -32,7 +32,8 @@ STOPS_SEQUENCE = {"Call booked": "finished", "Won": "finished", "Lost": "finishe
 
 
 def create_app(db_path: Path | str = DB_PATH, password_hash: str | None = None, cfg: dict | None = None,
-               sender: str | None = None) -> FastAPI:
+               sender: str | None = None, trusted: bool = False) -> FastAPI:
+    """trusted=True is only for the desktop app's bridge, which talks over a pipe and opens no port."""
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     pw_hash = password_hash if password_hash is not None else os.environ.get("DASHBOARD_PASSWORD_HASH", "")
     hasher = PasswordHasher()
@@ -50,6 +51,8 @@ def create_app(db_path: Path | str = DB_PATH, password_hash: str | None = None, 
             c.close()
 
     def authed(request: Request) -> bool:
+        if trusted:
+            return True
         tok = request.cookies.get(COOKIE)
         exp = sessions.get(tok or "")
         if not exp or exp < time.time():
@@ -112,7 +115,9 @@ def create_app(db_path: Path | str = DB_PATH, password_hash: str | None = None, 
     def index(request: Request):
         if not authed(request):
             return RedirectResponse("/login", 303)
-        return FileResponse(DASHBOARD_DIR / "index.html")
+        # data-server tells the page it is served by this API (not the desktop app or the preview).
+        page = (DASHBOARD_DIR / "index.html").read_text(encoding="utf-8")
+        return HTMLResponse(page.replace('<html lang="en-GB">', '<html lang="en-GB" data-server>', 1))
 
     # --- API ----------------------------------------------------------------
     @app.get("/api/summary", dependencies=[Depends(require)])

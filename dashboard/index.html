@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LeadHunter dashboard</title>
-<meta name="claude:search" content="A private outreach dashboard for a freelance web designer. It shows replies waiting, a weekly lead funnel, sending stats and email drafts to approve or skip, plus a searchable leads table with score reasons and a daily LinkedIn connection list. White page with emerald and pale pink blocks, like a small CRM or sales pipeline console.">
+<meta name="claude:search" content="A private outreach dashboard and desktop app for a freelance web designer. It shows replies waiting, a weekly lead funnel, sending stats and email drafts to approve or skip, a searchable leads table with score reasons and a daily LinkedIn connection list; installed as an app it sets up and runs the lead pipeline on the computer. White page with emerald and pale pink blocks, like a small CRM or sales pipeline console.">
+<script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access", "notifications", "menu-bar"]}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&display=swap" rel="stylesheet">
@@ -104,6 +105,23 @@ tbody tr:hover{background:light-dark(#f3faf6,#13211c)}
 .err{background:var(--pink);color:var(--pink-ink);border-radius:12px;padding:12px 16px;margin:16px 0}
 [hidden]{display:none!important}
 .scroll{overflow-x:auto}
+.steps{display:grid;gap:14px;margin:8px 0 24px}
+.step{border:1px solid var(--line);border-radius:16px;padding:16px 18px;background:var(--card)}
+.step h3{margin:0 0 4px;font-size:18px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.step p{margin:4px 0 10px;color:var(--mute);max-width:70ch}
+.chip{font-size:13px;font-weight:700;border-radius:999px;padding:3px 10px;background:var(--line);color:var(--ink)}
+.chip.ok{background:var(--em);color:var(--em-ink)}.chip.bad{background:var(--pink);color:var(--pink-ink)}
+.keys{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px 16px;margin:10px 0}
+.keys label{display:grid;gap:4px;font-size:14px;font-weight:700}
+.keys label span{font-weight:400;color:var(--mute)}
+.keys input,.step select{min-height:44px;font-size:16px;border:2px solid var(--line);border-radius:12px;padding:8px 12px;background:var(--card)}
+.jobs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:10px;margin:10px 0}
+.job{border-top:3px solid var(--ink);padding-top:8px}
+.job b{display:block}.job span{display:block;color:var(--mute);font-size:14px;margin-bottom:6px}
+#log{white-space:pre-wrap;font:13px/1.45 ui-monospace,Menlo,Consolas,monospace;background:light-dark(#f6f8f7,#0e1715);border-radius:12px;padding:12px;max-height:340px;overflow:auto;margin:0}
+.install{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+details summary{cursor:pointer;font-weight:700;min-height:32px}
+details ol{margin:6px 0 10px;padding-left:1.3em;color:var(--mute)}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;color:var(--mute)}.stack td:empty{display:none}}
 @media(prefers-reduced-motion:no-preference){.draft,.reply{transition:opacity .2s}}
 </style>
@@ -111,12 +129,12 @@ tbody tr:hover{background:light-dark(#f3faf6,#13211c)}
 <body>
 <header><div class="wrap">
  <div class="brand">LeadHunter</div>
- <nav aria-label="Views"><a href="#today-view">Today</a><a href="#leads">Leads</a><a href="#linkedin">LinkedIn</a></nav>
+ <nav aria-label="Views"><a href="#today-view">Today</a><a href="#leads">Leads</a><a href="#linkedin">LinkedIn</a><a href="#setup" id="nav-setup" hidden>Setup</a></nav>
  <span class="pill" id="mode">Draft mode</span>
 </div></header>
 
 <main class="wrap">
- <div class="demo" id="demo" hidden>Sample data: a preview of the design. On the VM this page shows your real pipeline.</div>
+ <div class="demo install" id="demo" hidden><span id="demo-t">Sample data: a preview. Install LeadHunter as an app to run it for real on your computer.</span><button type="button" class="btn go" id="inst" hidden>Install as app</button></div>
  <div class="err" id="err" hidden></div>
 
  <div id="v-today-view" hidden>
@@ -156,6 +174,17 @@ tbody tr:hover{background:light-dark(#f3faf6,#13211c)}
   </div>
  </div>
 
+ <div id="v-setup" hidden>
+  <h1 id="setup-h">Set up LeadHunter</h1>
+  <p class="lede" id="setup-l">Everything runs on this computer: nothing to rent, no server. Leave the app open (or in the menu bar) on weekdays and it does the daily run, sending and reply checks on its own.</p>
+  <div id="allow" class="step" hidden><h3>Let LeadHunter run on this computer</h3>
+   <p>It needs to install its program in a LeadHunter folder in your home folder, run it, and show notifications. Your keys stay in that folder.</p>
+   <button type="button" class="btn go" id="allow-b">Allow and set up</button> <span id="allow-m"></span></div>
+  <div class="steps" id="steps"></div>
+  <h2>Activity</h2>
+  <pre id="log" aria-live="polite">Nothing has run yet.</pre>
+ </div>
+
  <div id="v-linkedin" hidden>
   <h1>LinkedIn today</h1>
   <p class="lede">Up to 10 agency founders to connect with by hand. Nothing on LinkedIn is automated. Copy the note, open the search, send the request yourself.</p>
@@ -166,7 +195,9 @@ tbody tr:hover{background:light-dark(#f3faf6,#13211c)}
 
 <script>
 {
-const DEMO = false; // the published preview sets this to true and uses SAMPLE below
+// Three ways this page runs: served by the VM's API ("server"), installed as a desktop app that
+// runs the pipeline on this computer ("app"), or as the sample preview ("demo").
+let MODE = document.documentElement.hasAttribute("data-server") ? "server" : "demo";
 
 const STATUSES = ["Draft","Emailed","Follow-up 1 sent","Follow-up 2 sent","Replied","Call booked","Won","Lost","Opted out"];
 const now = Date.now(), ago = h => new Date(now - h * 3600e3).toISOString();
@@ -215,7 +246,13 @@ const audName = a => a === "agency" ? "Agency" : "Small business";
 
 /* ---------- data access: real API, or the sample data in the preview ---------- */
 async function api(path, method = "GET", body) {
-  if (DEMO) return demo(path, method, body);
+  if (MODE === "demo") return demo(path, method, body);
+  if (MODE === "app") {
+    if (!App.ready()) throw new Error("finish setup first");
+    const m = await App.call(path, method, body);
+    if (m.status >= 400) throw new Error(m.data?.detail || `request failed (${m.status})`);
+    return m.data;
+  }
   const r = await fetch(path, {method, credentials: "same-origin", headers: {"Content-Type": "application/json"},
                                body: body ? JSON.stringify(body) : undefined});
   if (r.status === 401) { location.href = "/login"; throw new Error("login required"); }
@@ -350,14 +387,16 @@ async function loadLinkedIn() {
 }
 
 /* ---------- routing and events ---------- */
-const VIEWS = ["today-view", "leads", "linkedin"];
+const VIEWS = ["today-view", "leads", "linkedin", "setup"];
 function route() {
-  const v = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "today-view";
+  let v = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "today-view";
+  if (v === "setup" && MODE !== "app") v = "today-view";
+  if (MODE === "app" && !App.ready()) v = "setup";
   VIEWS.forEach(x => { $(`#v-${x}`).hidden = x !== v; });
   document.querySelectorAll("nav a").forEach(a => {
     if (a.getAttribute("href") === "#" + v) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
   $("#err").hidden = true;
-  if (v === "today-view") loadToday(); else if (v === "leads") { loadLeads(); if (openLead) showLead(openLead); } else loadLinkedIn();
+  if (v === "setup") App.render(); else if (v === "today-view") loadToday(); else if (v === "leads") { loadLeads(); if (openLead) showLead(openLead); } else loadLinkedIn();
 }
 
 $("#fs").innerHTML += STATUSES.map(s => `<option>${esc(s)}</option>`).join("");
@@ -392,8 +431,381 @@ let qt = null;
 $("#q").addEventListener("input", () => { clearTimeout(qt); qt = setTimeout(loadLeads, 250); });
 ["#fa", "#ft", "#fs"].forEach(s => $(s).addEventListener("change", loadLeads));
 addEventListener("hashchange", route);
-if (DEMO) $("#demo").hidden = false;
+
+/* ================= desktop app: sets up and runs the pipeline on this computer ================= */
+const App = (() => {
+  let d = null, win = false, mac = false, ROOT = "", SEP = "/", BUNDLE = null, py = null, br = null, brBuf = "";
+  let st = {autorun: true, last: {}, hist: [], installed: null, reqHash: null, gmailExpired: false, replies: 0};
+  const waits = new Map(); let seq = 1, running = null, queue = [], booted = false, busy = "", pyChecked = false;
+  const logLines = [];
+  const KEYS = [
+    ["PLACES_API_KEY", "Google Places API key", 1, "https://console.cloud.google.com/apis/library/places.googleapis.com"],
+    ["PAGESPEED_API_KEY", "PageSpeed Insights API key", 1, "https://developers.google.com/speed/docs/insights/v5/get-started"],
+    ["COMPANIES_HOUSE_API_KEY", "Companies House API key", 1, "https://developer.company-information.service.gov.uk/"],
+    ["ANTHROPIC_API_KEY", "Anthropic API key", 1, "https://console.anthropic.com/settings/keys"],
+    ["SENDER_EMAIL", "Outreach Gmail address", 0],
+    ["REPORT_TO_EMAIL", "Send the daily report to", 0],
+    ["TEST_RECIPIENTS", "Test addresses (while filled in, every email goes only to these)", 0]];
+  const JOBS = {
+    daily:   {label: "Find and qualify new leads", when: "weekdays from 06:00", steps: [["discover"], ["qualify"]]},
+    send:    {label: "Send approved emails", when: "every 15 min, 08:30 to 11:30", steps: [["send"]]},
+    replies: {label: "Check replies", when: "every 30 min, 08:00 to 18:30", steps: [["replies"]]},
+    evening: {label: "Report, CSVs and LinkedIn list", when: "weekdays from 18:00", steps: [["export"], ["linkedin"], ["report"]]}};
+  const j = (...a) => a.join(SEP);
+  const venvPy = () => win ? j(ROOT, ".venv", "Scripts", "python.exe") : j(ROOT, ".venv", "bin", "python3");
+  const ready = () => !!(d && py && BUNDLE && st.installed === BUNDLE.version && booted);
+
+  function log(text) {
+    for (const line of String(text).replace(/\r/g, "").split("\n")) if (line.trim()) logLines.push(line);
+    logLines.splice(0, Math.max(0, logLines.length - 400));
+    const el = $("#log"); if (el) { el.textContent = logLines.join("\n"); el.scrollTop = el.scrollHeight; }
+  }
+  const stamp = () => new Date().toLocaleTimeString("en-GB", {hour: "2-digit", minute: "2-digit"});
+
+  // Runs a program (no shell) and resolves {code, out}; streams output to the activity log.
+  function run(cmd, args, {quiet = false, timeoutMs = 0} = {}) {
+    return new Promise(res => {
+      let out = "", done = false, timer = null;
+      const p = d.childProcess.spawn(cmd, args, {cwd: ROOT || undefined});
+      const fin = code => { if (done) return; done = true; clearTimeout(timer); res({code, out}); };
+      const take = ch => { out += ch; if (!quiet) log(ch); };
+      p.stdout.on("data", take); p.stderr.on("data", take);
+      p.on("close", code => fin(code));   // "close" comes after all output; "exit" can come before it p.on("error", e => { out += e.message; fin(-1); });
+      if (timeoutMs) timer = setTimeout(() => { p.kill().catch(() => {}); fin(-2); }, timeoutMs);
+    });
+  }
+  const lh = (args, opts) => run(venvPy(), ["-u", "-X", "utf8", "-m", "leadhunter", ...args], opts);
+
+  async function saveState() {
+    try { await d.fs.mkdir(j(ROOT, "data"), {recursive: true}); await d.fs.writeFile(j(ROOT, "data", "app_state.json"), JSON.stringify(st, null, 1), "utf8"); }
+    catch (e) { log("Couldn't save app state: " + e.message); }
+  }
+  async function loadState() {
+    try { Object.assign(st, JSON.parse(await d.fs.readFile(j(ROOT, "data", "app_state.json"), "utf8"))); } catch {}
+  }
+
+  async function findPython() {
+    const cands = [];
+    if (win) cands.push(["py", ["-3"]], ["python", []], ["python3", []]);
+    else {
+      for (const sh of ["/bin/zsh", "/bin/bash"]) {
+        if (!(await d.fs.exists(sh))) continue;
+        const r = await run(sh, ["-lc", "command -v python3"], {quiet: true, timeoutMs: 15000});
+        const p = r.out.trim().split("\n").pop(); if (r.code === 0 && p.startsWith("/")) cands.push([p, []]);
+      }
+      for (const p of ["/opt/homebrew/bin/python3", "/usr/local/bin/python3", "/Library/Frameworks/Python.framework/Versions/Current/bin/python3", "/usr/bin/python3"])
+        cands.push([p, []]);
+    }
+    for (const [cmd, pre] of cands) {
+      if (mac && cmd === "/usr/bin/python3") continue;   // Apple's stub: too old, and it pops up an installer
+      if (cmd.startsWith("/") && !(await d.fs.exists(cmd))) continue;
+      const r = await run(cmd, [...pre, "-c", "import sys;print(sys.version_info[0],sys.version_info[1],sys.executable)"], {quiet: true, timeoutMs: 20000});
+      const m = r.out.trim().split("\n").pop()?.match(/^3 (\d+) (.+)$/);
+      if (r.code === 0 && m && +m[1] >= 10) return {version: "3." + m[1], exe: m[2].trim()};
+    }
+    return null;
+  }
+
+  async function install() {
+    busy = "install"; render();
+    try {
+      log(`[${stamp()}] Installing LeadHunter in ${ROOT}`);
+      for (const dir of ["leadhunter", "data", "exports"]) await d.fs.mkdir(j(ROOT, dir), {recursive: true});
+      for (const [rel, text] of Object.entries(BUNDLE.files)) {
+        const dest = j(ROOT, ...rel.split("/"));
+        if (rel === "config.yaml" && await d.fs.exists(dest)) continue;   // keep your settings
+        await d.fs.writeFile(dest, text, "utf8");
+      }
+      if (!(await d.fs.exists(venvPy()))) {
+        log("Creating a private Python environment...");
+        const r = await run(py.exe, ["-m", "venv", j(ROOT, ".venv")]);
+        if (r.code !== 0) throw new Error("couldn't create the Python environment (see activity)");
+        st.reqHash = null;
+      }
+      if (st.reqHash !== BUNDLE.reqHash) {
+        log("Installing libraries (a minute or two the first time)...");
+        const r = await run(venvPy(), ["-m", "pip", "install", "--disable-pip-version-check", "-q", "-r", j(ROOT, "requirements.txt")]);
+        if (r.code !== 0) throw new Error("library install failed (see activity)");
+        st.reqHash = BUNDLE.reqHash;
+      }
+      st.installed = BUNDLE.version; await saveState();
+      log(`[${stamp()}] Installed.`);
+      await start();
+    } catch (e) { log("Install stopped: " + e.message); }
+    busy = ""; render();
+  }
+
+  // ---- the bridge: dashboard data over a pipe, no network port ----
+  function startBridge() {
+    return new Promise((res, rej) => {
+      brBuf = "";
+      const p = d.childProcess.spawn(venvPy(), ["-u", "-X", "utf8", "-m", "leadhunter", "bridge"], {cwd: ROOT});
+      let err = "", ok = false;
+      const t = setTimeout(() => { if (!ok) rej(new Error("the pipeline didn't start: " + err.slice(-300))); }, 45000);
+      p.stdout.on("data", ch => {
+        brBuf += ch; let i;
+        while ((i = brBuf.indexOf("\n")) >= 0) {
+          const line = brBuf.slice(0, i); brBuf = brBuf.slice(i + 1);
+          let m; try { m = JSON.parse(line); } catch { continue; }
+          if (m.id === 0) { ok = true; clearTimeout(t); br = p; res(); continue; }
+          const w = waits.get(m.id); if (w) { waits.delete(m.id); w(m); }
+        }
+      });
+      p.stderr.on("data", ch => { err += ch; err = err.slice(-2000); });
+      p.on("exit", () => { if (br === p) br = null; for (const w of waits.values()) w({status: 503, data: {detail: "the pipeline restarted, try again"}}); waits.clear(); if (!ok) { clearTimeout(t); rej(new Error("the pipeline stopped: " + err.slice(-300))); } });
+      p.on("error", e => { clearTimeout(t); rej(e); });
+    });
+  }
+  async function call(path, method = "GET", body) {
+    if (!br) await startBridge();
+    const id = seq++;
+    return new Promise(res => { waits.set(id, res); br.stdin.write(JSON.stringify({id, method, path, body: body ?? null}) + "\n").catch(() => {}); });
+  }
+
+  // ---- schedule (Europe/London, Mon to Fri) ----
+  function london() {
+    const f = new Intl.DateTimeFormat("en-GB", {timeZone: "Europe/London", weekday: "short", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23"});
+    const g = Object.fromEntries(f.formatToParts(new Date()).map(x => [x.type, x.value]));
+    return {day: `${g.year}-${g.month}-${g.day}`, wd: g.weekday, mins: +g.hour * 60 + +g.minute};
+  }
+  async function setupDone() {
+    const env = (await readEnv()).map;
+    return KEYS.slice(0, 6).every(([k]) => env[k]) && await d.fs.exists(j(ROOT, "data", "token.json")) && !st.gmailExpired;
+  }
+  async function tick() {
+    if (!ready() || !st.autorun || !(await setupDone())) return;
+    const t = london(); if (t.wd === "Sat" || t.wd === "Sun") return;
+    const L = st.last, since = k => (Date.now() - (L[k]?.at || 0)) / 60e3;
+    if (t.mins >= 360 && L.daily?.day !== t.day) enqueue("daily");
+    if (t.mins >= 510 && t.mins < 690 && since("send") >= 15) enqueue("send");
+    if (t.mins >= 480 && t.mins < 1110 && since("replies") >= 30) enqueue("replies");
+    if (t.mins >= 1080 && L.evening?.day !== t.day && L.daily?.day === t.day) enqueue("evening");
+  }
+  function enqueue(name) {
+    if (running === name || queue.includes(name)) return;
+    queue.push(name); render(); pump();
+  }
+  async function pump() {
+    if (running || !queue.length) return;
+    const name = queue.shift(), job = JOBS[name]; running = name;
+    st.last[name] = {...(st.last[name] || {}), at: Date.now(), day: london().day}; render();
+    log(`\n[${stamp()}] ${job.label}`);
+    let ok = true, out = "";
+    for (const args of job.steps) { const r = await lh(args); out += r.out; if (r.code !== 0) { ok = false; break; } }
+    st.last[name] = {at: Date.now(), day: london().day, ok};
+    st.hist = [{name, at: Date.now(), ok}, ...st.hist].slice(0, 40);
+    if (/Gmail access has expired/.test(out)) { st.gmailExpired = true; notify("Gmail needs reconnecting: open LeadHunter, Setup."); }
+    else if (ok && /send|replies|evening/.test(name)) st.gmailExpired = false;
+    if (!ok) notify(`${job.label} didn't finish. Open LeadHunter, Setup, to see why.`);
+    log(`[${stamp()}] ${ok ? "Done" : "Stopped with an error"}: ${job.label}`);
+    running = null; await saveState(); render();
+    if (ok) checkReplies();
+    pump();
+  }
+  async function checkReplies() {
+    try {
+      const reps = (await call("/api/replies")).data || [];
+      if (reps.length > st.replies) notify(`${reps.length - st.replies} new ${reps.length - st.replies === 1 ? "reply" : "replies"} in LeadHunter`);
+      st.replies = reps.length; d.app.dock.setBadge(reps.length ? String(reps.length) : "").catch(() => {});
+      if (location.hash === "#today-view" || !location.hash) loadToday();
+    } catch {}
+  }
+  function notify(body) { d?.notification?.show({body}).catch(() => {}); }
+
+  // ---- .env and settings ----
+  const envPath = () => j(ROOT, ".env");
+  async function readEnv() {
+    const text = await d.fs.readFile(envPath(), "utf8").catch(() => "");
+    const map = {};
+    for (const line of text.split(/\r?\n/)) { const m = line.match(/^\s*([A-Z_]+)\s*=\s*(.*)$/); if (m) map[m[1]] = m[2].replace(/^(['"])(.*)\1$/, "$2"); }
+    return {text, map};
+  }
+  async function saveEnv(values) {
+    const {text} = await readEnv();
+    const fmt = v => /[\s#'"\\]/.test(v) ? '"' + v.replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"' : v;
+    const seen = new Set();
+    const lines = text.split(/\r?\n/).map(line => {
+      const m = line.match(/^\s*([A-Z_]+)\s*=/);
+      if (m && m[1] in values) { seen.add(m[1]); return `${m[1]}=${fmt(values[m[1]])}`; }
+      return line;
+    }).filter((l, i, a) => !(i === a.length - 1 && l === ""));
+    for (const [k, v] of Object.entries(values)) if (!seen.has(k)) lines.push(`${k}=${fmt(v)}`);
+    await d.fs.writeFile(envPath(), lines.join("\n") + "\n", "utf8");
+    if (!win) await run("/bin/chmod", ["600", envPath()], {quiet: true});
+  }
+  async function getMode() {
+    const y = await d.fs.readFile(j(ROOT, "config.yaml"), "utf8").catch(() => "");
+    return (y.match(/^send_mode:\s*(\w+)/m) || [])[1] || "draft";
+  }
+  async function setMode(mode) {
+    const p = j(ROOT, "config.yaml"), y = await d.fs.readFile(p, "utf8");
+    await d.fs.writeFile(p, y.replace(/^send_mode:\s*\w+/m, "send_mode: " + mode), "utf8");
+  }
+
+  // ---- Setup view ----
+  const chip = (ok, yes, no) => `<span class="chip ${ok ? "ok" : "bad"}">${esc(ok ? yes : no)}</span>`;
+  async function render() {
+    if (MODE !== "app") return;
+    renderTray();
+    if ($("#v-setup").hidden) return;
+    if (pyChecked && !BUNDLE) { $("#steps").innerHTML = `<div class="err">Couldn't load the program files. Check the internet connection, then quit and reopen LeadHunter.</div>`; return; }
+    if (!py) {
+      $("#steps").innerHTML = pyChecked ? `<div class="step"><h3>1. Python ${chip(false, "", "Not found")}</h3>
+        <p>LeadHunter's program is written in Python, which this computer doesn't have yet (version 3.10 or newer). Install it from python.org with the default options${win ? ', ticking "Add python.exe to PATH"' : ""}, then press Check again.</p>
+        <div class="install"><a class="btn go" style="text-decoration:none;display:inline-flex;align-items:center" href="https://www.python.org/downloads/" target="_blank" rel="noopener">Get Python</a>
+        <button type="button" class="btn ghost" data-app="recheck">Check again</button></div></div>` : "";
+      return;
+    }
+    const env = (await readEnv()).map, haveToken = await d.fs.exists(j(ROOT, "data", "token.json")),
+          haveClient = await d.fs.exists(j(ROOT, "data", "client_secret.json")), mode = st.installed ? await getMode() : "draft";
+    const inst = st.installed === BUNDLE.version, keysOk = KEYS.slice(0, 6).every(([k]) => env[k]);
+    const gmailOk = haveToken && !st.gmailExpired;
+    $("#setup-h").textContent = inst && keysOk && gmailOk ? "LeadHunter is running" : "Set up LeadHunter";
+    const jobs = Object.entries(JOBS).map(([k, jb]) => { const l = st.last[k];
+      return `<div class="job"><b>${esc(jb.label)}</b><span>${esc(jb.when)}${l?.at ? ` · last ${esc(new Date(l.at).toLocaleString("en-GB", {weekday: "short", hour: "2-digit", minute: "2-digit"}))}${l.ok === false ? " (error)" : ""}` : ""}</span>
+        <button type="button" class="btn ghost" data-run="${k}" ${!inst || running === k || queue.includes(k) ? "disabled" : ""}>${running === k ? "Running..." : queue.includes(k) ? "Queued" : "Run now"}</button></div>`; }).join("");
+    $("#steps").innerHTML = `
+     <div class="step"><h3>1. Python ${chip(true, "Python " + py.version)}</h3><p>Found at ${esc(py.exe)}.</p></div>
+     <div class="step"><h3>2. LeadHunter program ${chip(inst, "Installed", busy === "install" ? "Installing..." : st.installed ? "Update ready" : "Not installed")}</h3>
+      <p>Installs into ${esc(ROOT)}: the program, its own Python libraries, your settings and the lead database. Nothing else on the computer changes.</p>
+      ${inst ? `<div class="install"><button type="button" class="btn ghost" data-app="folder">Open the folder</button></div>` : `<button type="button" class="btn go" data-app="install" ${busy ? "disabled" : ""}>${st.installed ? "Update" : "Install"}</button>`}</div>
+     <div class="step"><h3>3. Keys and addresses ${chip(keysOk, "All set", "Missing some")}</h3>
+      <p>Saved only in ${esc(j(ROOT, ".env"))}${win ? "" : " (readable by you alone)"}. Leave a key blank to keep the saved one.</p>
+      <form id="keys" class="keys" autocomplete="off">${KEYS.map(([k, label, secretField, link]) => `<label for="k-${k}">${esc(label)}
+        <input id="k-${k}" name="${k}" type="${secretField ? "password" : "text"}" ${secretField ? `placeholder="${env[k] ? "saved" : "paste key"}"` : `value="${esc(env[k] || "")}"`} spellcheck="false">
+        ${link ? `<span>${env[k] ? "Saved. " : ""}<a href="${link}" target="_blank" rel="noopener">Where to get it</a></span>` : ""}</label>`).join("")}
+       <div><button class="btn go" type="submit" ${!inst ? "disabled" : ""}>Save</button> <span id="keys-m"></span></div></form></div>
+     <div class="step"><h3>4. Gmail ${chip(gmailOk, "Connected", st.gmailExpired ? "Reconnect needed" : "Not connected")}</h3>
+      <p>LeadHunter makes drafts in, sends from and reads replies in the outreach Gmail account through Google's own sign-in. It never sees your password.</p>
+      <details><summary>Get the Google sign-in file (once, about 5 minutes)</summary><ol>
+       <li>Open <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">Google Cloud</a> signed in as the outreach account and create a project.</li>
+       <li>Turn on the <a href="https://console.cloud.google.com/apis/library/gmail.googleapis.com" target="_blank" rel="noopener">Gmail API</a> for it.</li>
+       <li>In <a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noopener">Google Auth Platform</a>, set it up as External and add the outreach address under Audience, Test users.</li>
+       <li>Under Clients, create a client of type Desktop app and download its JSON file.</li></ol>
+       <p>While the Google project is in testing, Google asks you to reconnect about once a week. LeadHunter tells you when.</p></details>
+      <div class="install"><label class="btn ghost" for="cs" style="display:inline-flex;align-items:center">${haveClient ? "Replace sign-in file" : "Choose sign-in file"}</label>
+       <input id="cs" type="file" accept=".json,application/json" hidden>
+       <button type="button" class="btn go" data-app="gmail" ${!inst || !haveClient || busy ? "disabled" : ""}>${busy === "gmail" ? "Waiting for Google in your browser..." : haveToken ? "Reconnect Gmail" : "Connect Gmail"}</button>
+       <span id="gm-m">${haveClient ? "Sign-in file saved." : ""}</span></div></div>
+     <div class="step"><h3>5. Running ${chip(st.autorun && inst, "Automatic", "Paused")}</h3>
+      <p>${inst && keysOk && gmailOk ? "" : "Starts once steps 3 and 4 are done. "}While this app is open (on a Mac it can stay in the menu bar with its window closed), it runs these on weekdays, London time. If the computer was off, it catches up when you open it.</p>
+      <div class="install"><label><input type="checkbox" id="autorun" ${st.autorun ? "checked" : ""}> Run automatically</label>
+       <label>Sending: <select id="sendmode" ${!inst ? "disabled" : ""}><option value="draft" ${mode === "draft" ? "selected" : ""}>Draft mode: approved emails become Gmail drafts</option><option value="send" ${mode === "send" ? "selected" : ""}>Send mode: LeadHunter sends them</option></select></label></div>
+      <div class="jobs">${jobs}</div></div>`;
+    const m = $("#mode"); if (m) m.textContent = mode === "send" ? "Sending on" : "Draft mode";
+  }
+
+  function renderTray() {
+    if (!d?.tray) return;
+    d.tray.set({icon: drawIcon(36, true), iconIsTemplate: true, toolTip: running ? `Running: ${JOBS[running].label}` : st.autorun ? "Running automatically" : "Paused",
+      menu: [{label: "Open LeadHunter", click: () => d.window.show().catch(() => {})},
+             {label: "Run the daily search now", enabled: ready(), click: () => enqueue("daily")},
+             {label: "Check replies now", enabled: ready(), click: () => enqueue("replies")},
+             {type: "separator"},
+             {label: st.autorun ? "Pause automatic runs" : "Resume automatic runs", click: () => { st.autorun = !st.autorun; saveState(); render(); }}]}).catch(() => {});
+  }
+
+  function drawIcon(size = 256, mono = false) {
+    const c = document.createElement("canvas"); c.width = c.height = size; const g = c.getContext("2d"), s = size / 256;
+    if (!mono) { g.fillStyle = "#00a86b"; g.beginPath(); g.roundRect(8 * s, 8 * s, 240 * s, 240 * s, 56 * s); g.fill(); }
+    const ink = mono ? "#000" : "#ffd6e0";
+    g.strokeStyle = ink; g.lineWidth = (mono ? 22 : 16) * s;
+    g.beginPath(); g.arc(128 * s, 128 * s, (mono ? 96 : 76) * s, 0, 7); g.stroke();
+    g.fillStyle = mono ? "#000" : "#00261a"; g.beginPath(); g.arc(128 * s, 128 * s, (mono ? 40 : 30) * s, 0, 7); g.fill();
+    if (!mono) { g.strokeStyle = "#00261a"; g.lineWidth = 14 * s; g.beginPath(); g.moveTo(128 * s, 20 * s); g.lineTo(128 * s, 70 * s); g.moveTo(128 * s, 186 * s); g.lineTo(128 * s, 236 * s); g.moveTo(20 * s, 128 * s); g.lineTo(70 * s, 128 * s); g.moveTo(186 * s, 128 * s); g.lineTo(236 * s, 128 * s); g.stroke(); }
+    return c.toDataURL("image/png");
+  }
+
+  async function start() {
+    try { await startBridge(); booted = true; } catch (e) { booted = false; log("Couldn't start the pipeline: " + e.message); }
+    render(); if (booted) { tick(); checkReplies(); }
+  }
+
+  async function boot() {
+    $("#allow").hidden = true;
+    const info = await d.os.info(); win = info.platform === "win32"; mac = info.platform === "darwin"; SEP = win ? "\\" : "/";
+    ROOT = j(info.homedir, "LeadHunter");
+    try { await d.fs.mkdir(j(ROOT, "data"), {recursive: true}); } catch (e) { log("Couldn't create " + ROOT + ": " + e.message); }
+    try { const r = await fetch("app/bundle.json", {cache: "no-store"}); BUNDLE = await r.json(); }
+    catch (e) { log("Couldn't load the program files: " + e.message); }
+    await loadState();
+    py = await findPython(); pyChecked = true;
+    if (py && BUNDLE && st.installed !== BUNDLE.version) await install();   // first run, or an update
+    else if (py && BUNDLE) await start();
+    if ((!location.hash || location.hash === "#today-view") && !(await setupDone())) location.hash = "#setup";   // open on Setup until it's done
+    render(); route();
+    setInterval(tick, 60e3);
+  }
+
+  async function init() {
+    if (!window.claude?.use) return;
+    let desk = null; try { desk = await window.claude.use("desktop"); } catch {}
+    if (!desk?.fs) {   // a browser, the Claude panel or the phone: offer to install
+      const state = await desk?.install?.state().catch(() => "unavailable");
+      const b = $("#inst");
+      if (state === "available" || (state === "installed" && desk.install.open)) {
+        b.hidden = false; b.textContent = state === "installed" ? "Open the app" : "Install as app";
+        b.onclick = () => desk.install[state === "installed" ? "open" : "request"]().catch(() => {});
+      } else $("#demo-t").textContent = "Sample data: a preview. To run it for real, open this page in the Claude desktop app on your Mac or PC and choose Install as app.";
+      return;
+    }
+    d = desk; MODE = "app";
+    $("#demo").hidden = true; $("#nav-setup").hidden = false;
+    for (const id of ["#replies", "#funnel", "#kpis", "#drafts", "#rows", "#li"]) $(id).innerHTML = "";   // drop the sample data
+    $("#lede").textContent = ""; $("#count").textContent = ""; closeLead(); summary = null;
+    d.app.dock.setIcon(drawIcon()).catch(() => {});
+    const perm = await d.permissions.state("full-access").catch(() => "unavailable");
+    if (perm === "granted") { await boot(); return; }
+    location.hash = "#setup"; route(); $("#allow").hidden = false;
+    if (perm === "unavailable") $("#allow-m").textContent = "If nothing opens, quit LeadHunter and open it again.";
+  }
+
+  document.addEventListener("click", async e => {
+    const t = e.target.closest("button"); if (!t || MODE !== "app") return;
+    if (t.id === "allow-b") {
+      try {
+        const r = await d.permissions.request(["full-access", "notifications", "menu-bar"]);
+        if (r["full-access"] === "granted") await boot();
+        else { $("#allow-m").textContent = r["full-access"] === "denied" ? "Access was refused." : "Access isn't available yet; try again in a moment.";
+          if (r["full-access"] === "denied") d.permissions.manage().catch(() => {}); }
+      } catch (err) { $("#allow-m").textContent = err.message; }
+    } else if (t.dataset.app === "recheck") { py = await findPython(); if (py) await install(); else render(); }
+    else if (t.dataset.app === "install") install();
+    else if (t.dataset.app === "folder") d.shell.openPath(ROOT).catch(err => log(err.message));
+    else if (t.dataset.app === "gmail") {
+      busy = "gmail"; render(); log(`\n[${stamp()}] Connecting Gmail: finish in the browser window that opens.`);
+      const r = await lh(["gmail-auth"], {timeoutMs: 10 * 60e3});
+      busy = ""; if (r.code === 0) { st.gmailExpired = false; await saveState(); notify("Gmail connected."); } else log("Gmail wasn't connected. Try again.");
+      render();
+    } else if (t.dataset.run) enqueue(t.dataset.run);
+  });
+  document.addEventListener("submit", async e => {
+    if (e.target.id !== "keys") return; e.preventDefault();
+    const values = {};
+    for (const [k, , secretField] of KEYS) { const v = e.target.elements[k].value.trim(); if (!secretField || v) values[k] = v; }
+    try { await saveEnv(values); $("#keys-m").textContent = "Saved."; setTimeout(render, 800); } catch (err) { $("#keys-m").textContent = "Couldn't save: " + err.message; }
+  });
+  document.addEventListener("change", async e => {
+    if (MODE !== "app") return;
+    if (e.target.id === "autorun") { st.autorun = e.target.checked; await saveState(); render(); if (st.autorun) tick(); }
+    else if (e.target.id === "sendmode") { try { await setMode(e.target.value); log(`Sending set to ${e.target.value} mode.`); } catch (err) { log(err.message); } }
+    else if (e.target.id === "cs") {
+      const f = e.target.files[0]; if (!f) return;
+      try { const txt = await f.text(), json = JSON.parse(txt);
+        if (!json.installed) throw new Error("that isn't a Desktop app client file");
+        const p = j(ROOT, "data", "client_secret.json"); await d.fs.writeFile(p, txt, "utf8");
+        if (!win) await run("/bin/chmod", ["600", p], {quiet: true});
+        render();
+      } catch (err) { $("#gm-m").textContent = "Couldn't use that file: " + err.message; }
+    }
+  });
+
+  return {init, ready, call, render};
+})();
+
+if (MODE === "demo") $("#demo").hidden = false;
 route();
+App.init();
 }
 </script>
 </body>

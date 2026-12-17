@@ -240,6 +240,12 @@ def cmd_dashboard(args, cfg, conn) -> int:
     return 0
 
 
+def cmd_bridge(args, cfg, conn) -> int:
+    from leadhunter.bridge import serve
+    conn.close()
+    return serve(cfg)
+
+
 def cmd_hash_password(args, cfg, conn) -> int:
     import getpass
     from argon2 import PasswordHasher
@@ -257,7 +263,7 @@ def cmd_gmail_auth(args, cfg, conn) -> int:
         raise SystemExit(f"Put your Google OAuth client file at {secret_file} first (see README).")
     if not args.dry_run:
         authorise(secret_file, DATA_DIR / "token.json")
-        print("Saved data/token.json. Copy it to data/ on the VM (chmod 600).")
+        print("Gmail connected: saved data/token.json. (On a VM setup, copy it to data/ there, chmod 600.)")
     return 0
 
 
@@ -301,6 +307,7 @@ def build_parser() -> argparse.ArgumentParser:
     m.add_argument("-n", type=int, default=10)
     dash = stage("dashboard", cmd_dashboard, "run the dashboard on 127.0.0.1", limit=False)
     dash.add_argument("--port", type=int, default=8765)
+    stage("bridge", cmd_bridge, "desktop app only: answer dashboard requests on stdin/stdout (no port)", limit=False)
     stage("hash-password", cmd_hash_password, "make DASHBOARD_PASSWORD_HASH for .env", limit=False)
     stage("gmail-auth", cmd_gmail_auth, "one-time Gmail OAuth (run where you have a browser)", limit=False)
     return p
