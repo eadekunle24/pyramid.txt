@@ -1,4 +1,5 @@
 market: UK
+audiences: [smb, agency]     # both run every day
 niches: [roofers, plumbers, electricians, joiners, landscapers, beauty salons, barbers, restaurants, dentists]
 cities: [Manchester, Salford, Bolton, Wigan, Stockport, Oldham, Preston, Liverpool, Leeds]
 daily_new_leads: 50          # first emails per day once warmed up
@@ -10,3 +11,8 @@ min_tier_to_email: B
 sender_name: "Emmanuel Adekunle"
 sender_business: "Eman Web Dev"
 portfolio_url: "https://emanwebdev.netlify.app"
+
+# Agency audience (SPEC section 9)
+agency_queries: [marketing agency, SEO agency, social media agency, digital marketing agency, PPC agency, branding agency]
+agency_cities: [Manchester, Salford, Leeds, Liverpool, Preston, Bolton, Stockport]
+agency_daily_new_leads: 10

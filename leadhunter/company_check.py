@@ -7,10 +7,11 @@ confident match is `unknown` and is never emailed.
 from __future__ import annotations
 
 import csv
+import json
 import logging
 import re
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import requests
@@ -18,7 +19,6 @@ from rapidfuzz import fuzz
 
 log = logging.getLogger("leadhunter.company_check")
 
-CH_SEARCH_URL = "https://api.company-information.service.gov.uk/search/companies"
 CH_COMPANY_URL = "https://find-and-update.company-information.service.gov.uk/company/{}"
 ALLOWED_TYPES = {
     "ltd", "llp", "plc",
@@ -46,7 +46,15 @@ GENERIC_WORDS = {
     "bar", "grill", "cafe", "dental", "dentist", "dentists", "practice", "clinic", "care",
     "manchester", "salford", "bolton", "wigan", "stockport", "oldham", "preston", "liverpool",
     "leeds", "lancashire", "yorkshire", "merseyside", "cheshire",
+    # agency words
+    "marketing", "agency", "agencies", "digital", "media", "social", "seo", "ppc", "branding",
+    "brand", "brands", "creative", "creatives", "design", "designs", "studio", "studios",
+    "consultancy", "consulting", "consultants", "ads", "advertising", "online", "web", "communications",
+    "comms", "pr", "content", "growth", "partners", "labs", "lab", "hub", "collective",
 }
+CH_API = "https://api.company-information.service.gov.uk"
+DIRECTOR_ROLES = {"director", "nominee-director"}
+_HONORIFICS = {"mr", "mrs", "ms", "miss", "mx", "dr", "sir", "dame", "prof", "professor", "lord", "lady"}
 
 _POSTCODE_RE = re.compile(r"\b([A-Z]{1,2}\d[A-Z\d]?)\s*(\d[A-Z]{2})\b", re.I)
 _LEGAL_SUFFIX_RE = re.compile(r"\b(ltd|limited|llp|plc)\b")
@@ -120,6 +128,9 @@ class Match:
     company_type: str | None = None
     date_of_creation: str | None = None
     note: str = ""
+    founder_first_name: str | None = None
+    founder_last_name: str | None = None
+    directors: list[dict] = field(default_factory=list)
 
 
 def location_ok(lead: dict, item: dict) -> tuple[bool, str]:
@@ -185,22 +196,60 @@ class CompaniesHouse:
         self.gap = gap
         self._last = 0.0
 
-    def search(self, query: str) -> list[dict]:
+    def _get(self, path: str, params: dict) -> dict | None:
+        """GET with pacing and back-off on 429/5xx. Returns None on 404."""
         for attempt in range(MAX_RETRIES):
             wait = self.gap - (time.monotonic() - self._last)
             if wait > 0:
                 time.sleep(wait)
             self._last = time.monotonic()
-            resp = self.session.get(CH_SEARCH_URL, params={"q": query, "items_per_page": 20}, timeout=20)
+            resp = self.session.get(CH_API + path, params=params, timeout=20)
             if resp.status_code == 429 or resp.status_code >= 500:
                 backoff = min(2 ** attempt * 5, 120)
                 log.warning("Companies House %s, backing off %ss", resp.status_code, backoff)
                 time.sleep(backoff)
                 continue
+            if resp.status_code == 404:
+                return None
             if resp.status_code != 200:
                 raise RuntimeError(f"Companies House {resp.status_code}: {resp.text[:300]}")
-            return resp.json().get("items", [])
+            return resp.json()
         raise RuntimeError("Companies House: gave up after repeated rate limiting / server errors")
+
+    def search(self, query: str) -> list[dict]:
+        return (self._get("/search/companies", {"q": query, "items_per_page": 20}) or {}).get("items", [])
+
+    def officers(self, company_number: str) -> list[dict]:
+        data = self._get(f"/company/{company_number}/officers", {"items_per_page": 100})
+        return (data or {}).get("items", [])
+
+
+# --- founders (agency audience) --------------------------------------------
+
+def parse_officer_name(raw: str) -> tuple[str, str]:
+    """Companies House gives 'SURNAME, Forenames'. Returns (first name, last name), title-cased."""
+    if "," in raw:
+        last, _, rest = raw.partition(",")
+    else:  # rare: no comma, assume 'Forenames Surname'
+        parts = raw.split()
+        last, rest = (parts[-1] if parts else ""), " ".join(parts[:-1])
+    forenames = [w for w in rest.replace(".", " ").split() if w.lower() not in _HONORIFICS]
+    first = forenames[0] if forenames else ""
+    tidy = lambda w: "-".join(p[:1].upper() + p[1:].lower() for p in w.split("-"))
+    return tidy(first), " ".join(tidy(w) for w in last.split())
+
+
+def active_directors(officers: list[dict]) -> list[dict]:
+    """Active (not resigned) individual directors, earliest appointed first."""
+    out = []
+    for o in officers:
+        if o.get("officer_role") not in DIRECTOR_ROLES or o.get("resigned_on"):
+            continue
+        first, last = parse_officer_name(o.get("name", ""))
+        if first:
+            out.append({"first": first, "last": last, "appointed_on": o.get("appointed_on") or "",
+                        "occupation": o.get("occupation")})
+    return sorted(out, key=lambda d: d["appointed_on"] or "9999")
 
 
 def check_lead(ch: CompaniesHouse, lead: dict) -> Match:
@@ -210,17 +259,42 @@ def check_lead(ch: CompaniesHouse, lead: dict) -> Match:
 
 # --- pipeline step ---------------------------------------------------------
 
+def unmatched_stage(audience: str) -> str:
+    """Where a lead with no confident Ltd/LLP match goes. Neither is ever emailed."""
+    return "linkedin_only" if audience == "agency" else "call_or_visit"
+
+
+def add_founder(ch: CompaniesHouse, m: Match) -> None:
+    """Agency leads: founder name from active directors (SPEC 9.2). With 3+ directors the
+    website team page is checked in M2 (enrich) to prefer a founder/MD."""
+    directors = active_directors(ch.officers(m.company_number))
+    m.directors = directors
+    if directors:
+        m.founder_first_name, m.founder_last_name = directors[0]["first"], directors[0]["last"]
+        if len(directors) >= 3:
+            m.note += f"; {len(directors)} directors, confirm founder from team page"
+    else:
+        m.note += "; no active individual director found"
+
+
 def run(conn, api_key: str, dry_run: bool = False, ch: CompaniesHouse | None = None,
-        limit: int | None = None) -> list[tuple[dict, Match]]:
+        limit: int | None = None, audience: str | None = None) -> list[tuple[dict, Match]]:
     ch = ch or CompaniesHouse(api_key)
-    sql = "SELECT * FROM leads WHERE legal_status = 'pending' ORDER BY created_at"
+    sql = "SELECT * FROM leads WHERE legal_status = 'pending'"
+    args: list = []
+    if audience:
+        sql += " AND audience = ?"
+        args.append(audience)
+    sql += " ORDER BY created_at"
     if limit:
         sql += f" LIMIT {int(limit)}"
-    leads = [dict(r) for r in conn.execute(sql)]
+    leads = [dict(r) for r in conn.execute(sql, args)]
     results = []
     for lead in leads:
         try:
             m = check_lead(ch, lead)
+            if m.legal_status == "ltd_llp" and lead.get("audience") == "agency":
+                add_founder(ch, m)
         except RuntimeError as e:
             log.error("%s: %s (left pending)", lead["name"], e)
             continue
@@ -228,9 +302,13 @@ def run(conn, api_key: str, dry_run: bool = False, ch: CompaniesHouse | None = N
         if not dry_run:
             conn.execute(
                 "UPDATE leads SET legal_status=?, company_number=?, company_name=?, company_type=?,"
-                " date_of_creation=?, match_note=?, stage=? WHERE place_id=?",
+                " date_of_creation=?, match_note=?, founder_first_name=?, founder_last_name=?,"
+                " directors_json=?, stage=? WHERE place_id=?",
                 (m.legal_status, m.company_number, m.company_name, m.company_type, m.date_of_creation,
-                 m.note, "legal_ok" if m.legal_status == "ltd_llp" else "call_or_visit", lead["place_id"]),
+                 m.note, m.founder_first_name, m.founder_last_name,
+                 json.dumps(m.directors) if m.directors else None,
+                 "legal_ok" if m.legal_status == "ltd_llp" else unmatched_stage(lead.get("audience", "smb")),
+                 lead["place_id"]),
             )
             conn.commit()
     return results
@@ -243,7 +321,7 @@ def write_call_or_visit(conn, path: Path) -> int:
     """Leads we must not email. Check TPS/CTPS before cold calling any of them."""
     rows = conn.execute(
         "SELECT name, niche, city, address, phone, website, match_note AS reason FROM leads "
-        "WHERE stage = 'call_or_visit' ORDER BY city, niche, name"
+        "WHERE stage = 'call_or_visit' AND audience = 'smb' ORDER BY city, niche, name"
     ).fetchall()
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w", newline="", encoding="utf-8") as f:

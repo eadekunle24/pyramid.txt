@@ -1,6 +1,6 @@
 # LeadHunter: build spec
 
-Paste this file into the root of a new repo and tell Claude Code: "Read SPEC.md and build milestone 1. Stop when its acceptance test passes."
+Put this file and `dashboard/index.html` (the approved dashboard design) into a new repo, then tell Claude Code: "Read SPEC.md and build milestone 1 from section 11. Stop when its acceptance test passes."
 
 Build one milestone at a time. Do not start the next until the current one passes.
 
@@ -8,7 +8,12 @@ Build one milestone at a time. Do not start the next until the current one passe
 
 ## 1. What this is
 
-A daily pipeline that finds UK businesses with a weak web presence, keeps only the ones I can legally cold email, writes a short personal email for each, sends it from my own mailbox, follows up twice, and stops the moment they reply.
+One build, two audiences, one dashboard:
+
+- **Small businesses** (`smb`): UK businesses with a weak web presence. Pitch: a website rebuild.
+- **Agencies** (`agency`): small marketing/SEO/social agencies that sell websites but don't build them. Pitch: white-label builds (section 9).
+
+The pipeline finds both, keeps only the ones I can legally cold email, writes a short personal email for each, sends it from my own mailbox, follows up twice, and stops the moment they reply. I review and control everything from a web dashboard (section 10). Both audiences are built together, at every milestone.
 
 I sell website rebuilds (and later, simple automations) as a freelancer. Portfolio: emanwebdev.netlify.app
 
@@ -39,6 +44,7 @@ REPORT_TO_EMAIL=       # where the daily report goes
 
 ```yaml
 market: UK
+audiences: [smb, agency]     # both run every day
 niches: [roofers, plumbers, electricians, joiners, landscapers, beauty salons, barbers, restaurants, dentists]
 cities: [Manchester, Salford, Bolton, Wigan, Stockport, Oldham, Preston, Liverpool, Leeds]
 daily_new_leads: 50          # first emails per day once warmed up
@@ -190,25 +196,123 @@ Also `python -m leadhunter export` writes `exports/pipeline.csv` (my CRM for now
 
 Every command supports `--dry-run` (no API writes, no emails, prints what it would do).
 
-## 7. Milestones and acceptance tests
+## 7. Milestones
 
-1. **M1 discover + legal filter.** `python -m leadhunter discover --niche roofers --city Manchester --dry-run` prints results; a real run stores them; `qualify` marks each as Ltd/LLP or unknown. Pass: at least 15 matched Ltd/LLP leads, and I spot-check 10 matches by hand against Companies House with zero wrong matches.
-2. **M2 enrich + audit + score.** Pass: email found for a sensible share of Ltd leads, junk emails filtered (unit tests for the extractor with 10 tricky HTML samples), every lead has a score and readable reasons.
-3. **M3 writer.** Pass: 20 generated emails, none contain a URL, em dash, or invented fact (validator unit tests); I read them and would send them.
-4. **M4 send + follow-ups + replies.** Test only with my own two test addresses. Pass: drafts appear in Gmail; in send mode, follow-up lands in the same thread; replying from the test address stops the sequence; replying "no thanks" suppresses it; an out-of-office does not stop it; a fake bounce is detected.
-5. **M5 cron + report.** Pass: a full day runs unattended in draft mode and the report arrives.
-
-Only after M5, and a week of reviewing drafts, switch `send_mode: send`.
+See section 11 (one build covering both audiences and the dashboard).
 
 ## 8. One-time setup (me, not Claude Code)
 
 - Buy a separate outreach domain (not my main one), set up one Google Workspace mailbox on it
 - Set SPF, DKIM, DMARC (`p=none` to start) on that domain
+- Install Tailscale on the VM and my phone/laptop (for the dashboard)
 - Google Cloud project: enable Places API (New), PageSpeed Insights API, Gmail API; set a **budget alert at £1** and per-API quota caps
 - Companies House developer account + API key
 - Anthropic API key with a low monthly spend limit
 - Let the mailbox warm up: send/receive normal emails for 2 weeks before outreach
 
-## 9. Out of scope (do not build)
+## 9. Agency audience (white-label prospecting)
+
+The second audience, built at the same time as the first. Every stage in section 4 branches on `lead.audience`; agency-specific behaviour is below. Every table row carries an `audience` column.
+
+### 9.1 Config
+
+```yaml
+agency_queries: [marketing agency, SEO agency, social media agency, digital marketing agency, PPC agency, branding agency]
+agency_cities: [Manchester, Salford, Leeds, Liverpool, Preston, Bolton, Stockport]
+agency_daily_new_leads: 10
+```
+
+### 9.2 Discover and legal filter
+
+- Same Places search, using `agency_queries` x `agency_cities`.
+- Same Companies House filter (Ltd/LLP only). Unmatched = LinkedIn list only, never emailed.
+- **Founder name:** call Companies House `GET /company/{company_number}/officers`, take active directors. Use the first name in the greeting (`Hi Sarah,`). If there are 3+ active directors, also check the website team page and prefer anyone titled founder, MD or director.
+- Skip companies with more than ~25 staff (team page count, or "about" text), since they'll have in-house developers.
+
+### 9.3 Enrich (agency-specific facts)
+
+Crawl homepage, services, team/about, careers/jobs pages (max 6 pages). Record:
+
+- `sells_web_design`: services/nav text mentions "web design", "website", "web development"
+- `services_list`: the other services they sell (SEO, social, PPC, branding), used to fill `[SEO / social / ads]` in the email
+- `has_inhouse_dev`: team page lists a developer / web developer / front-end / full-stack role
+- `hiring_web_dev`: careers page mentions a web developer or freelance developer
+- `team_size_estimate`
+- `portfolio_builders`: if they have a portfolio/work page, detect the builder on up to 3 linked client sites (Wix, Squarespace, WordPress theme, GoDaddy)
+- `linkedin_company_url`: if linked on their own site
+
+### 9.4 Score (agencies)
+
+| Signal | Points |
+|---|---|
+| Sells web design and no in-house dev | +40 |
+| Hiring a web developer (or did recently) | +25 |
+| Team of 1 to 10 | +15 |
+| Portfolio sites on Wix/Squarespace/template | +10 |
+| Sells SEO or paid ads (their results depend on site quality) | +10 |
+| Has in-house dev | exclude |
+| Doesn't sell web design at all | -20 (still eligible, lower priority) |
+| Pure web design/dev agency (competitor) | exclude |
+
+Tiers as before: A >= 60, B 40 to 59, C < 40 not emailed.
+
+### 9.5 Writer (agencies)
+
+- Same validator rules (no URL in first email, no em dash, nothing not in the input, under 110 words).
+- Pitch: white-label builds, their branding, they keep the client, fixed prices, about a week for a 5-page site, mobile speed, editable handover, discounted first homepage as a trial.
+- Personalise with one real fact: the services they sell, or that they're hiring a developer.
+- Ask: "Want me to send over a few recent concepts?"
+- Follow-ups day 3 and day 8, same as before.
+
+### 9.6 LinkedIn list (manual, never automated)
+
+Do **not** automate anything on LinkedIn (no scraping, no auto-connect, no auto-messages). It breaks LinkedIn's terms and gets accounts restricted.
+
+Instead, every day write `exports/linkedin_today.csv` with up to 10 rows: founder name, agency, city, score, the reason it scored, and a LinkedIn people-search URL (`https://www.linkedin.com/search/results/people/?keywords={first}%20{last}%20{agency}`). Include sole-trader freelancers and unmatched agencies here, since they can't be emailed. I send connection requests by hand.
+
+## 10. Dashboard
+
+A small private web app on the VM so I can see and control everything from my phone or laptop.
+
+### 10.1 Reference design
+
+`dashboard/index.html` in this repo is the approved design, built with sample data. **Keep its look exactly** (Schibsted Grotesk, white with emerald `#00a86b` and pale pink `#ffd6e0` blocks, dark mode). Replace the hard-coded `D` object with data fetched from the API below. Do not redesign it.
+
+Views (hash routed): `#today-view` (replies waiting, weekly funnel, KPIs, drafts to approve), `#leads` (searchable/filterable table, lead detail panel with score reasons and status), `#linkedin` (today's list with copy-note and LinkedIn search buttons).
+
+### 10.2 Server
+
+- FastAPI + Uvicorn, serves `dashboard/index.html` and a JSON API from the same SQLite DB.
+- `GET /api/summary` (week sent, replies, bounce rate, opt-outs, Places usage/cap, funnel counts)
+- `GET /api/replies` (unhandled replies: lead, snippet, received_at, Gmail thread link)
+- `GET /api/drafts` (pending first emails: lead, audience, tier, subject, body)
+- `POST /api/drafts/{id}/approve` and `POST /api/drafts/{id}/skip` (undo = `POST /api/drafts/{id}/reset` within 5 minutes)
+- `GET /api/leads?q=&audience=&tier=&status=` and `GET /api/leads/{id}`
+- `POST /api/leads/{id}/status` with one of: Draft, Emailed, Follow-up 1 sent, Follow-up 2 sent, Replied, Call booked, Won, Lost, Opted out. Won/Lost/Call booked also stop any active sequence.
+- `GET /api/linkedin` (today's list)
+- **Approval flow:** in `send_mode: draft`, nothing sends until approved here. `send.py` only sends approved drafts. Follow-ups for approved leads send automatically unless stopped.
+
+### 10.3 Access and security
+
+- Bind to `127.0.0.1` only. **Do not open a port on the VM's firewall or Oracle security list.**
+- Access via Tailscale (free): install on the VM and my phone/laptop, reach it at the VM's Tailscale address.
+- Also require a login: single user, password hash (argon2) in `.env` as `DASHBOARD_PASSWORD_HASH`, session cookie (HttpOnly, Secure, SameSite=Strict), rate-limit login attempts.
+- All values from the DB are rendered as text (the reference page already escapes everything; keep that).
+- Runs as a systemd service that restarts on failure.
+
+## 11. Milestones and acceptance tests (one build, both audiences)
+
+This replaces section 7. Each milestone covers **both** audiences.
+
+1. **M1 discover + legal filter.** Dry-run then real run for `roofers in Manchester` and `marketing agency in Manchester`. Pass: at least 15 Ltd/LLP leads per audience; I spot-check 10 Companies House matches with zero wrong; agency leads have founder first names from the officers endpoint.
+2. **M2 enrich + audit + score.** Pass: email extractor unit tests (10 tricky HTML samples) pass; every lead has a score with readable reasons; on 10 agencies I agree with `sells_web_design` / `has_inhouse_dev` on at least 8.
+3. **M3 writer.** Pass: 20 emails per audience, none contain a URL, em dash or invented fact (validator unit tests); I'd send them.
+4. **M4 dashboard.** Pass: dashboard matches the reference design, shows real data from M1 to M3, approve/skip/undo and status changes persist, login works, reachable over Tailscale and not from the public internet.
+5. **M5 send + follow-ups + replies.** Test with my own two test addresses only. Pass: approved drafts send in the window; follow-up lands in the same thread; a reply stops the sequence and appears in the dashboard; "no thanks" suppresses; out-of-office doesn't stop it; a fake bounce is detected.
+6. **M6 cron + report + LinkedIn list.** Pass: a full day runs unattended, the daily email report arrives, and the LinkedIn view fills.
+
+Run a week reviewing drafts in the dashboard before turning on automatic sending of follow-ups at volume.
+
+## 12. Out of scope (do not build)
 
 CRM interface, quote generator, contract generator, ad detection, open tracking pixels, non-UK markets (each country has different cold email rules; check before adding), any SaaS or multi-user features.

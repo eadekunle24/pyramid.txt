@@ -38,8 +38,38 @@ class DiscoverResult:
     cap_hit: bool = False
 
 
-def combo_key(niche: str, city: str) -> str:
-    return f"{niche}|{city}"
+AUDIENCES = ("smb", "agency")
+
+
+def combo_key(audience: str, niche: str, city: str) -> str:
+    return f"{audience}|{niche}|{city}"
+
+
+def audience_terms(cfg: dict, audience: str) -> tuple[list[str], list[str]]:
+    """(search terms, cities) for an audience. SMB uses niches x cities; agencies use SPEC 9.1."""
+    if audience == "agency":
+        return cfg["agency_queries"], cfg["agency_cities"]
+    return cfg["niches"], cfg["cities"]
+
+
+def infer_audience(cfg: dict, niche: str | None) -> str:
+    if niche and niche.lower() in {q.lower() for q in cfg.get("agency_queries", [])}:
+        return "agency"
+    return "smb"
+
+
+def split_budget(cfg: dict, budget: int) -> dict[str, int]:
+    """Share the day's Places calls between audiences in proportion to their daily lead targets."""
+    audiences = [a for a in cfg.get("audiences", ["smb"]) if a in AUDIENCES]
+    weights = {"smb": cfg.get("daily_new_leads", 50), "agency": cfg.get("agency_daily_new_leads", 10)}
+    total = sum(weights[a] for a in audiences) or 1
+    shares = {a: max(1, budget * weights[a] // total) for a in audiences}
+    # Give any rounding remainder to the first audience, never exceed the budget.
+    shares[audiences[0]] += max(budget - sum(shares.values()), 0)
+    while sum(shares.values()) > budget and any(v > 0 for v in shares.values()):
+        biggest = max(shares, key=shares.get)
+        shares[biggest] -= 1
+    return shares
 
 
 def weekdays_left_in_month(today: date) -> int:
@@ -54,11 +84,11 @@ def daily_call_budget(conn, cap: int, today: date | None = None) -> int:
     return math.ceil(remaining / weekdays_left_in_month(today))
 
 
-def pick_combos(conn, niches: list[str], cities: list[str]) -> list[tuple[str, str]]:
-    """All combos, least recently run first (never-run first), stable order otherwise."""
+def pick_combos(conn, audience: str, niches: list[str], cities: list[str]) -> list[tuple[str, str]]:
+    """All combos for an audience, least recently run first (never-run first), stable otherwise."""
     last = {r["combo"]: r["last_run_at"] for r in conn.execute("SELECT combo, last_run_at FROM runs")}
     combos = [(n, c) for c in cities for n in niches]
-    return sorted(combos, key=lambda nc: last.get(combo_key(*nc)) or "")
+    return sorted(combos, key=lambda nc: last.get(combo_key(audience, *nc)) or "")
 
 
 def _search_page(session: requests.Session, api_key: str, query: str, page_token: str | None) -> dict:
@@ -73,9 +103,10 @@ def _search_page(session: requests.Session, api_key: str, query: str, page_token
     return resp.json()
 
 
-def _to_lead(place: dict, niche: str, city: str) -> dict:
+def _to_lead(place: dict, audience: str, niche: str, city: str) -> dict:
     return {
         "place_id": place["id"],
+        "audience": audience,
         "name": (place.get("displayName") or {}).get("text", "").strip(),
         "niche": niche,
         "city": city,
@@ -88,7 +119,7 @@ def _to_lead(place: dict, niche: str, city: str) -> dict:
     }
 
 
-def search_combo(conn, session, api_key: str, niche: str, city: str, cap: int,
+def search_combo(conn, session, api_key: str, audience: str, niche: str, city: str, cap: int,
                  call_budget: int, result: DiscoverResult) -> None:
     """Fetch up to MAX_PAGES for one combo. Increments api_usage per request; never passes cap."""
     query = f"{niche} in {city}"
@@ -110,7 +141,7 @@ def search_combo(conn, session, api_key: str, niche: str, city: str, cap: int,
             if db.is_seen(conn, place["id"]) or any(l["place_id"] == place["id"] for l in result.new):
                 result.skipped_seen += 1
                 continue
-            result.new.append(_to_lead(place, niche, city))
+            result.new.append(_to_lead(place, audience, niche, city))
         token = data.get("nextPageToken")
         if not token:
             return
@@ -120,42 +151,53 @@ def store(conn, leads: list[dict], combos: list[str]) -> None:
     ts = db.now_iso()
     for lead in leads:
         conn.execute(
-            "INSERT OR IGNORE INTO leads (place_id, name, niche, city, address, phone, website, rating,"
-            " review_count, business_status, created_at) VALUES (:place_id, :name, :niche, :city,"
-            " :address, :phone, :website, :rating, :review_count, :business_status, :created_at)",
+            "INSERT OR IGNORE INTO leads (place_id, audience, name, niche, city, address, phone, website,"
+            " rating, review_count, business_status, created_at) VALUES (:place_id, :audience, :name,"
+            " :niche, :city, :address, :phone, :website, :rating, :review_count, :business_status,"
+            " :created_at)",
             {**lead, "created_at": ts},
         )
         conn.execute("INSERT OR IGNORE INTO seen_places (place_id, first_seen) VALUES (?, ?)",
                      (lead["place_id"], ts))
     for combo in combos:
-        conn.execute("INSERT INTO runs (combo, last_run_at) VALUES (?, ?) "
-                     "ON CONFLICT(combo) DO UPDATE SET last_run_at = excluded.last_run_at", (combo, ts))
+        conn.execute("INSERT INTO runs (combo, audience, last_run_at) VALUES (?, ?, ?) "
+                     "ON CONFLICT(combo) DO UPDATE SET last_run_at = excluded.last_run_at",
+                     (combo, combo.split("|", 1)[0], ts))
     conn.commit()
 
 
 def run(conn, cfg: dict, api_key: str, niche: str | None = None, city: str | None = None,
-        dry_run: bool = False, session: requests.Session | None = None) -> DiscoverResult:
+        audience: str | None = None, dry_run: bool = False,
+        session: requests.Session | None = None) -> DiscoverResult:
+    """With --niche/--city: search just that (for one audience). Without: the daily rotation,
+    covering every audience in cfg['audiences'] with a share of the day's Places budget."""
     session = session or requests.Session()
     cap = int(cfg["places_monthly_cap"])
     result = DiscoverResult()
 
+    plan: list[tuple[str, list[tuple[str, str]], int]] = []   # (audience, combos, call budget)
     if niche or city:
-        combos = [(niche or n, city or c)
-                  for n in ([niche] if niche else cfg["niches"])
-                  for c in ([city] if city else cfg["cities"])]
-        budget = MAX_PAGES * len(combos)
+        aud = audience or infer_audience(cfg, niche)
+        terms, cities = audience_terms(cfg, aud)
+        combos = [(n, c) for n in ([niche] if niche else terms) for c in ([city] if city else cities)]
+        plan.append((aud, combos, MAX_PAGES * len(combos)))
     else:
-        combos = pick_combos(conn, cfg["niches"], cfg["cities"])
-        budget = daily_call_budget(conn, cap)
-    log.info("Places budget this run: %d calls (%d/%d used this month)",
-             budget, db.api_count(conn, API_NAME), cap)
+        shares = split_budget(cfg, daily_call_budget(conn, cap))
+        for aud, share in shares.items():
+            if audience and aud != audience:
+                continue
+            plan.append((aud, pick_combos(conn, aud, *audience_terms(cfg, aud)), share))
+    log.info("Places plan: %s (%d/%d used this month)",
+             ", ".join(f"{a}={b} calls" for a, _, b in plan), db.api_count(conn, API_NAME), cap)
 
     try:
-        for n, c in combos:
-            if result.calls >= budget:
-                break
-            search_combo(conn, session, api_key, n, c, cap, budget, result)
-            result.combos.append(combo_key(n, c))
+        for aud, combos, budget in plan:
+            limit = result.calls + budget
+            for n, c in combos:
+                if result.calls >= limit:
+                    break
+                search_combo(conn, session, api_key, aud, n, c, cap, limit, result)
+                result.combos.append(combo_key(aud, n, c))
     except CapReached as e:
         log.warning(str(e))
 
